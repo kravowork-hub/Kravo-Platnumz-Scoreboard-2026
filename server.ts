@@ -1,4 +1,6 @@
 import express from 'express';
+import http from 'http';
+import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -114,6 +116,8 @@ async function startServer() {
   // Real-time synchronization memory hub with disk persistence
   const roomStates = new Map<string, any>();
   const roomListeners = new Map<string, Set<express.Response>>();
+  const wsRoomClients = new Map<string, Set<WebSocket>>();
+  const wsClientRoom = new WeakMap<WebSocket, string>();
   const STATE_FILE = path.join(__dirname, '.match-state.json');
 
   // Load persisted rooms from disk if available
@@ -176,52 +180,115 @@ async function startServer() {
     }, 200);
   };
 
+  const broadcastToRoom = (room: string, state: any, options?: { excludeWs?: WebSocket | null; forceReset?: boolean }) => {
+    const outgoingState = options?.forceReset ? { ...state, forceReset: true } : state;
+
+    const listeners = roomListeners.get(room);
+    if (listeners && listeners.size > 0) {
+      const ssePayload = `data: ${JSON.stringify(outgoingState)}\n\n`;
+      listeners.forEach((clientRes) => {
+        try {
+          clientRes.write(ssePayload);
+        } catch (err) {}
+      });
+    }
+
+    const wsClients = wsRoomClients.get(room);
+    if (wsClients && wsClients.size > 0) {
+      const wsPayload = JSON.stringify({ type: 'state', room, state: outgoingState });
+      wsClients.forEach((ws) => {
+        if (ws === options?.excludeWs) return;
+        if (ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(wsPayload);
+          } catch (err) {}
+        }
+      });
+    }
+  };
+
+  const applyRoomUpdate = (rawRoom: string, incoming: any, excludeWs?: WebSocket | null) => {
+    const room = (rawRoom || 'platnumz-live-match').trim().slice(0, 80) || 'platnumz-live-match';
+    if (!incoming || typeof incoming !== 'object') {
+      return { updated: false, state: roomStates.get(room) || roomStates.get('platnumz-live-match') };
+    }
+
+    const existing = roomStates.get(room) || {};
+    const incomingTime = Number(incoming.updatedAt) || 0;
+    const existingTime = Number(existing.updatedAt) || 0;
+    const isForceReset = incoming.forceReset === true;
+
+    if (isForceReset || incomingTime >= existingTime || existingTime <= 1) {
+      const cleanIncoming = { ...incoming };
+      delete cleanIncoming.forceReset;
+      const nextTime = isForceReset
+        ? Math.max(incomingTime || Date.now(), existingTime + 1, Date.now())
+        : incomingTime > 0
+          ? incomingTime
+          : Date.now();
+
+      const merged = {
+        ...existing,
+        ...cleanIncoming,
+        room,
+        updatedAt: nextTime
+      };
+      roomStates.set(room, merged);
+      persistStates();
+      broadcastToRoom(room, merged, { excludeWs, forceReset: isForceReset });
+      return { updated: true, state: merged };
+    }
+
+    return { updated: false, state: roomStates.get(room) };
+  };
+
+  // Public Firebase Web Config endpoint so standalone overlay.html can subscribe directly to Firestore
+  app.get('/api/firebase-config', async (_req, res) => {
+    try {
+      const fs = await import('fs/promises');
+      const configPath = path.join(__dirname, 'firebase-applet-config.json');
+      const raw = await fs.readFile(configPath, 'utf-8');
+      const cfg = JSON.parse(raw);
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.json({
+        success: true,
+        config: {
+          projectId: cfg.projectId,
+          appId: cfg.appId,
+          apiKey: cfg.apiKey,
+          authDomain: cfg.authDomain,
+          firestoreDatabaseId: cfg.firestoreDatabaseId,
+          storageBucket: cfg.storageBucket,
+          messagingSenderId: cfg.messagingSenderId
+        }
+      });
+    } catch (e: any) {
+      res.status(500).json({ success: false, error: 'Firebase configuration unavailable' });
+    }
+  });
+
   // Get current state of a room
   app.get('/api/sync/:room', (req, res) => {
-    const room = req.params.room || 'platnumz-live-match';
+    const room = (req.params.room || 'platnumz-live-match').trim().slice(0, 80) || 'platnumz-live-match';
     const state = roomStates.get(room) || roomStates.get('platnumz-live-match');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.json({ success: true, state });
   });
 
   // Publish state update to a room
   app.post('/api/sync/:room', (req, res) => {
-    const room = req.params.room || 'platnumz-live-match';
-    const incoming = req.body;
-    if (incoming && typeof incoming === 'object') {
-      const existing = roomStates.get(room) || {};
-      const incomingTime = Number(incoming.updatedAt) || 0;
-      const existingTime = Number(existing.updatedAt) || 0;
-
-      // Only update if incoming is newer or equal, or if existing is baseline (<= 1)
-      if (incomingTime >= existingTime || existingTime <= 1) {
-        const merged = {
-          ...existing,
-          ...incoming,
-          updatedAt: incomingTime > 0 ? incomingTime : Date.now()
-        };
-        roomStates.set(room, merged);
-        persistStates();
-
-        const listeners = roomListeners.get(room);
-        if (listeners) {
-          const payload = `data: ${JSON.stringify(merged)}\n\n`;
-          listeners.forEach((clientRes) => {
-            try {
-              clientRes.write(payload);
-            } catch (err) {}
-          });
-        }
-      }
-    }
-    res.json({ success: true, state: roomStates.get(room) });
+    const room = (req.params.room || 'platnumz-live-match').trim().slice(0, 80) || 'platnumz-live-match';
+    const result = applyRoomUpdate(room, req.body);
+    res.json({ success: true, state: result.state });
   });
 
   // Real-time Server-Sent Events stream for instant OBS overlay updates
   app.get('/api/sync/:room/events', (req, res) => {
-    const room = req.params.room || 'platnumz-live-match';
+    const room = (req.params.room || 'platnumz-live-match').trim().slice(0, 80) || 'platnumz-live-match';
     res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.flushHeaders?.();
 
@@ -363,6 +430,91 @@ async function startServer() {
     }
   });
 
+  // Create shared HTTP + WebSocket Server on port 3000
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws' });
+
+  const joinWsRoom = (ws: WebSocket, rawRoom: string) => {
+    const cleanRoom = (rawRoom || 'platnumz-live-match').trim().slice(0, 80) || 'platnumz-live-match';
+    const prevRoom = wsClientRoom.get(ws);
+    if (prevRoom && prevRoom !== cleanRoom) {
+      wsRoomClients.get(prevRoom)?.delete(ws);
+    }
+    if (!wsRoomClients.has(cleanRoom)) {
+      wsRoomClients.set(cleanRoom, new Set());
+    }
+    wsRoomClients.get(cleanRoom)!.add(ws);
+    wsClientRoom.set(ws, cleanRoom);
+
+    const currentState = roomStates.get(cleanRoom) || roomStates.get('platnumz-live-match');
+    if (currentState && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ type: 'state', room: cleanRoom, state: currentState }));
+      } catch (err) {}
+    }
+  };
+
+  wss.on('connection', (ws, req) => {
+    (ws as any).isAlive = true;
+    ws.on('pong', () => {
+      (ws as any).isAlive = true;
+    });
+
+    try {
+      const reqUrl = new URL(req.url || '/ws', `http://${req.headers.host || 'localhost:3000'}`);
+      const initialRoom = reqUrl.searchParams.get('room') || 'platnumz-live-match';
+      joinWsRoom(ws, initialRoom);
+    } catch {
+      joinWsRoom(ws, 'platnumz-live-match');
+    }
+
+    ws.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString());
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'join' && typeof msg.room === 'string') {
+          joinWsRoom(ws, msg.room);
+        } else if (msg.type === 'state' && msg.state && typeof msg.state === 'object') {
+          const targetRoom =
+            (typeof msg.room === 'string' && msg.room) ||
+            wsClientRoom.get(ws) ||
+            msg.state.room ||
+            'platnumz-live-match';
+          applyRoomUpdate(targetRoom, msg.state, ws);
+        } else if (msg.type === 'ping') {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+          }
+        }
+      } catch (e) {}
+    });
+
+    ws.on('close', () => {
+      const room = wsClientRoom.get(ws);
+      if (room) {
+        wsRoomClients.get(room)?.delete(ws);
+      }
+    });
+  });
+
+  // Periodic WebSocket heartbeat to detect silent mobile/Wi-Fi disconnects
+  const wsHeartbeat = setInterval(() => {
+    wss.clients.forEach((ws) => {
+      if ((ws as any).isAlive === false) {
+        ws.terminate();
+        return;
+      }
+      (ws as any).isAlive = false;
+      try {
+        ws.ping();
+      } catch (e) {}
+    });
+  }, 20000);
+
+  wss.on('close', () => {
+    clearInterval(wsHeartbeat);
+  });
+
   // Mount Vite dev server with HMR disabled (disabled in AI Studio environment)
   const vite = await createViteServer({
     server: {
@@ -374,8 +526,8 @@ async function startServer() {
   app.use(vite.middlewares);
 
   const port = 3000;
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Server running at http://0.0.0.0:${port}`);
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`Server running at http://0.0.0.0:${port} (HTTP + WebSocket /ws)`);
   });
 }
 

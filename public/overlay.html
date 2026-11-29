@@ -1722,18 +1722,19 @@
       if (!incoming || typeof incoming !== "object") return false;
       const incomingTime = Number(incoming.updatedAt) || 0;
       const currentTime = lastUpdatedAt || (currentMatchState ? Number(currentMatchState.updatedAt) || 0 : 0);
+      const isForceReset = incoming.forceReset === true;
 
-      // RULE 1: OFFLINE & SERVERLESS DEFAULT GUARD
-      // If we already have a real match (currentTime > 1), NEVER accept default baseline placeholder state (incomingTime <= 1)
-      if (currentTime > 1 && incomingTime <= 1) {
-        console.warn("[Overlay Guard] Rejected default placeholder state (updatedAt <= 1) from overwriting live match.");
-        return false;
-      }
+      if (!isForceReset) {
+        // RULE 1: OFFLINE & SERVERLESS DEFAULT GUARD
+        // If we already have a real match (currentTime > 1), NEVER accept default baseline placeholder state (incomingTime <= 1)
+        if (currentTime > 1 && incomingTime <= 1) {
+          return false;
+        }
 
-      // RULE 2: NEVER accept older state than what is currently rendered
-      if (currentTime > 0 && incomingTime > 0 && incomingTime < currentTime) {
-        console.warn("[Overlay Guard] Rejected stale incoming state:", incomingTime, "< current:", currentTime);
-        return false;
+        // RULE 2: NEVER accept older state than what is currently rendered
+        if (currentTime > 0 && incomingTime > 0 && incomingTime < currentTime) {
+          return false;
+        }
       }
 
       // RULE 3: Guard against empty or corrupt payload
@@ -1746,9 +1747,17 @@
 
     function handleIncomingState(data) {
       if (!shouldAcceptState(data)) return;
-      const incomingTime = Number(data.updatedAt) || Date.now();
+      const isForceReset = data.forceReset === true;
+      const cleanData = Object.assign({}, data);
+      delete cleanData.forceReset;
+
+      const rawIncomingTime = Number(cleanData.updatedAt) || 0;
+      const incomingTime = isForceReset
+        ? Math.max(rawIncomingTime || Date.now(), lastUpdatedAt + 1, Date.now())
+        : (rawIncomingTime || Date.now());
+
       lastUpdatedAt = incomingTime;
-      currentMatchState = { ...data, updatedAt: incomingTime };
+      currentMatchState = Object.assign({}, cleanData, { updatedAt: incomingTime });
       persistStateLocally(currentMatchState);
       renderScoreboard(currentMatchState);
     }
@@ -1760,152 +1769,415 @@
       setTimeout(() => el.classList.remove("bump"), 250);
     }
 
-    // NETWORK OFFLINE / ONLINE LISTENERS
-    window.addEventListener("offline", () => {
-      console.warn("[Overlay] Internet disconnected. Retaining current scoreboard info locked in offline mode.");
-      // Do not clear or reset anything; scoreboard stays locked on screen
-    });
+    const isHttpOrigin = typeof window !== "undefined" && (window.location.protocol === "http:" || window.location.protocol === "https:");
 
-    window.addEventListener("online", () => {
-      console.log("[Overlay] Internet connection restored. Reconnecting sync channels...");
-      connectMqtt();
-      connectSse();
-      fetchApiState();
-    });
+    let wsConnected = false;
+    let wsConnecting = false;
+    let sseConnected = false;
+    let mqttConnected = false;
+    let firestoreConnected = false;
+    let firebaseCfg = null;
 
-    // 1. UNIVERSAL CLOUD REAL-TIME SYNC VIA MQTT WEBSOCKETS (Cross-device, Vercel, Netlify, Standalone)
+    // 1. SAME-ORIGIN WEBSOCKET (/ws) — Zero-latency bidirectional sync on port 3000
+    let ws = null;
+    let wsReconnectTimer = null;
+    let wsHeartbeatTimer = null;
+    let wsRetryAttempt = 0;
+
+    function connectWebSocket() {
+      if (!isHttpOrigin) return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+      if (wsHeartbeatTimer) { clearInterval(wsHeartbeatTimer); wsHeartbeatTimer = null; }
+
+      if (ws) {
+        try {
+          ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+          ws.close();
+        } catch (e) {}
+        ws = null;
+      }
+
+      wsConnected = false;
+      wsConnecting = true;
+
+      try {
+        const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const socket = new WebSocket(wsProto + "//" + window.location.host + "/ws?room=" + encodeURIComponent(room));
+        ws = socket;
+
+        socket.onopen = () => {
+          if (ws !== socket) return;
+          wsConnecting = false;
+          wsConnected = true;
+          wsRetryAttempt = 0;
+          try {
+            socket.send(JSON.stringify({ type: "join", room: room }));
+          } catch (e) {}
+          wsHeartbeatTimer = setInterval(() => {
+            if (socket.readyState === 1) {
+              try { socket.send(JSON.stringify({ type: "ping" })); } catch (e) {}
+            }
+          }, 25000);
+        };
+
+        socket.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg && msg.type === "state" && msg.state && typeof msg.state === "object") {
+              handleIncomingState(msg.state);
+            }
+          } catch (e) {}
+        };
+
+        socket.onerror = () => {
+          wsConnecting = false;
+        };
+
+        socket.onclose = () => {
+          if (wsHeartbeatTimer) { clearInterval(wsHeartbeatTimer); wsHeartbeatTimer = null; }
+          if (ws !== socket) return;
+          wsConnected = false;
+          wsConnecting = false;
+          ws = null;
+          scheduleWsReconnect();
+        };
+      } catch (e) {
+        wsConnected = false;
+        wsConnecting = false;
+        scheduleWsReconnect();
+      }
+    }
+
+    function scheduleWsReconnect() {
+      if (wsReconnectTimer) return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const delays = [1000, 2000, 4000, 8000, 10000];
+      const delay = delays[Math.min(wsRetryAttempt, delays.length - 1)];
+      wsRetryAttempt++;
+      wsReconnectTimer = setTimeout(() => {
+        wsReconnectTimer = null;
+        connectWebSocket();
+      }, delay);
+    }
+
+    // 2. CLOUD FIRESTORE REAL-TIME STREAM + HTTPS REST FALLBACK (Cross-origin & mobile-carrier safe over HTTPS 443)
+    const cleanChannelSlug = room.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "platnumz-live-match";
+    let firestoreUnsub = null;
+    let firestoreModuleStarted = false;
+
+    function decodeFirestoreValue(val) {
+      if (!val || typeof val !== "object") return undefined;
+      if ("stringValue" in val) return val.stringValue;
+      if ("integerValue" in val) return Number(val.integerValue);
+      if ("doubleValue" in val) return Number(val.doubleValue);
+      if ("booleanValue" in val) return Boolean(val.booleanValue);
+      if ("nullValue" in val) return null;
+      return undefined;
+    }
+
+    function pollFirestoreRest() {
+      if (!firebaseCfg || !firebaseCfg.projectId || !firebaseCfg.apiKey) return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const dbId = firebaseCfg.firestoreDatabaseId || "(default)";
+      const url = "https://firestore.googleapis.com/v1/projects/" +
+        encodeURIComponent(firebaseCfg.projectId) +
+        "/databases/" + encodeURIComponent(dbId) +
+        "/documents/channels/" + encodeURIComponent(cleanChannelSlug) +
+        "?key=" + encodeURIComponent(firebaseCfg.apiKey);
+
+      fetch(url, { cache: "no-store" })
+        .then(res => (res.ok ? res.json() : null))
+        .then(docJson => {
+          if (docJson && docJson.fields && typeof docJson.fields === "object") {
+            const parsed = {};
+            Object.keys(docJson.fields).forEach(k => {
+              const v = decodeFirestoreValue(docJson.fields[k]);
+              if (v !== undefined) parsed[k] = v;
+            });
+            handleIncomingState(parsed);
+          }
+        })
+        .catch(() => {});
+    }
+
+    async function initFirestoreSync() {
+      if (!isHttpOrigin) return;
+      try {
+        const res = await fetch("/api/firebase-config", { cache: "no-store" });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!json || !json.success || !json.config || !json.config.projectId) return;
+        firebaseCfg = json.config;
+
+        // Immediate REST snapshot read so first render gets latest cloud state instantly
+        pollFirestoreRest();
+
+        if (firestoreModuleStarted) return;
+        firestoreModuleStarted = true;
+
+        try {
+          const [appMod, fsMod] = await Promise.all([
+            import("https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js"),
+            import("https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js")
+          ]);
+
+          const fbApp = appMod.initializeApp(firebaseCfg, "overlay_" + cleanChannelSlug);
+          const db = fsMod.initializeFirestore(
+            fbApp,
+            { experimentalAutoDetectLongPolling: true },
+            firebaseCfg.firestoreDatabaseId
+          );
+
+          if (firestoreUnsub) { try { firestoreUnsub(); } catch (e) {} }
+          const docRef = fsMod.doc(db, "channels", cleanChannelSlug);
+          firestoreUnsub = fsMod.onSnapshot(
+            docRef,
+            (snap) => {
+              firestoreConnected = true;
+              if (snap.exists()) {
+                const data = snap.data();
+                if (data && typeof data === "object") {
+                  handleIncomingState(data);
+                }
+              }
+            },
+            (err) => {
+              firestoreConnected = false;
+              console.warn("[Overlay Firestore] Realtime listener notice:", err && err.message);
+            }
+          );
+        } catch (moduleErr) {
+          firestoreConnected = false;
+          console.warn("[Overlay Firestore] SDK module unavailable, continuing with REST + WS + SSE + MQTT.");
+        }
+      } catch (e) {}
+    }
+
+    // 3. UNIVERSAL CLOUD REAL-TIME SYNC VIA MQTT WEBSOCKETS (Cross-device relay)
     const MQTT_BROKERS = [
       { host: "broker.emqx.io", port: 8084, path: "/mqtt" },
       { host: "broker.hivemq.com", port: 8884, path: "/mqtt" }
     ];
     let mqttBrokerIdx = 0;
     let mqttClient = null;
-    let mqttConnected = false;
+    let mqttReconnectTimer = null;
+    let mqttPrimaryResetTimer = null;
 
     function connectMqtt() {
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        return;
-      }
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
       if (typeof Paho === "undefined" || !Paho.MQTT || !Paho.MQTT.Client) {
         setTimeout(connectMqtt, 600);
         return;
       }
+      if (mqttReconnectTimer) { clearTimeout(mqttReconnectTimer); mqttReconnectTimer = null; }
+
+      if (mqttClient) {
+        try {
+          if (mqttClient.isConnected()) mqttClient.disconnect();
+        } catch (e) {}
+        mqttClient = null;
+      }
+
       const broker = MQTT_BROKERS[mqttBrokerIdx % MQTT_BROKERS.length];
       const clientId = "platnumz_ov_" + Math.random().toString(36).substring(2, 9);
       try {
-        mqttClient = new Paho.MQTT.Client(broker.host, broker.port, broker.path, clientId);
-        mqttClient.onConnectionLost = function(resp) {
+        const client = new Paho.MQTT.Client(broker.host, broker.port, broker.path, clientId);
+        mqttClient = client;
+        client.onConnectionLost = function() {
+          if (mqttClient !== client) return;
           mqttConnected = false;
-          console.log("[Overlay Sync] MQTT connection lost, maintaining current scoreboard on screen...");
-          mqttBrokerIdx++;
-          // Only attempt reconnect if online
-          if (typeof navigator === "undefined" || navigator.onLine) {
-            setTimeout(connectMqtt, 3000);
+          if (!mqttReconnectTimer && (typeof navigator === "undefined" || navigator.onLine)) {
+            mqttReconnectTimer = setTimeout(() => { mqttReconnectTimer = null; connectMqtt(); }, 3500);
           }
         };
-        mqttClient.onMessageArrived = function(message) {
+        client.onMessageArrived = function(message) {
           try {
             const data = JSON.parse(message.payloadString);
             if (data && typeof data === "object") {
+              mqttConnected = true;
               handleIncomingState(data);
             }
           } catch (e) {}
         };
-        mqttClient.connect({
+        client.connect({
           useSSL: true,
-          timeout: 4,
-          keepAliveInterval: 30,
+          timeout: 5,
+          keepAliveInterval: 25,
           cleanSession: true,
           onSuccess: function() {
+            if (mqttClient !== client) return;
             mqttConnected = true;
             const topic = "platnumz/scoreboard/v2/" + encodeURIComponent(room || "platnumz-live-match");
-            mqttClient.subscribe(topic, { qos: 1 });
-            console.log("[Overlay Sync] Connected to " + broker.host + " · Subscribed to " + topic);
+            try { client.subscribe(topic, { qos: 1 }); } catch (e) {}
+            if (mqttBrokerIdx % MQTT_BROKERS.length !== 0) {
+              if (mqttPrimaryResetTimer) clearTimeout(mqttPrimaryResetTimer);
+              mqttPrimaryResetTimer = setTimeout(() => { mqttBrokerIdx = 0; }, 60000);
+            }
           },
-          onFailure: function(err) {
+          onFailure: function() {
+            if (mqttClient !== client) return;
             mqttConnected = false;
             mqttBrokerIdx++;
-            if (typeof navigator === "undefined" || navigator.onLine) {
-              setTimeout(connectMqtt, 3000);
+            if (!mqttReconnectTimer && (typeof navigator === "undefined" || navigator.onLine)) {
+              mqttReconnectTimer = setTimeout(() => { mqttReconnectTimer = null; connectMqtt(); }, 3500);
             }
           }
         });
       } catch (err) {
         mqttBrokerIdx++;
-        if (typeof navigator === "undefined" || navigator.onLine) {
-          setTimeout(connectMqtt, 4000);
+        if (!mqttReconnectTimer && (typeof navigator === "undefined" || navigator.onLine)) {
+          mqttReconnectTimer = setTimeout(() => { mqttReconnectTimer = null; connectMqtt(); }, 4000);
         }
       }
     }
-    connectMqtt();
 
-    // 2. SERVER-SENT EVENTS (SSE) STREAM (Active when running on Node.js/Express)
+    // 4. SERVER-SENT EVENTS (SSE) STREAM WITH EXPONENTIAL BACKOFF
+    let sse = null;
+    let sseReconnectTimer = null;
+    let sseRetryAttempt = 0;
+
     function connectSse() {
+      if (!isHttpOrigin) return;
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      if (sseReconnectTimer) { clearTimeout(sseReconnectTimer); sseReconnectTimer = null; }
+      if (sse) {
+        try { sse.close(); } catch (e) {}
+        sse = null;
+      }
       try {
-        const sse = new EventSource('/api/sync/' + encodeURIComponent(room) + '/events');
-        sse.onmessage = (event) => {
+        const es = new EventSource("/api/sync/" + encodeURIComponent(room) + "/events");
+        sse = es;
+        es.onopen = () => {
+          sseConnected = true;
+          sseRetryAttempt = 0;
+        };
+        es.onmessage = (event) => {
           if (event.data) {
             try {
               const data = JSON.parse(event.data);
+              sseConnected = true;
               handleIncomingState(data);
             } catch (err) {}
           }
         };
-        sse.onerror = () => {
-          sse.close();
-          if (typeof navigator === "undefined" || navigator.onLine) {
-            setTimeout(connectSse, 15000);
+        es.onerror = () => {
+          sseConnected = false;
+          try { es.close(); } catch (e) {}
+          if (sse === es) sse = null;
+          if (!sseReconnectTimer && (typeof navigator === "undefined" || navigator.onLine)) {
+            const delays = [2000, 5000, 10000];
+            const delay = delays[Math.min(sseRetryAttempt, delays.length - 1)];
+            sseRetryAttempt++;
+            sseReconnectTimer = setTimeout(() => {
+              sseReconnectTimer = null;
+              connectSse();
+            }, delay);
           }
         };
       } catch (e) {}
     }
-    connectSse();
 
-    // 3. IMMEDIATE HTTP FETCH (Only executed when online)
+    // 5. IMMEDIATE HTTP FETCH
     function fetchApiState() {
+      if (!isHttpOrigin) return;
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
-      fetch('/api/sync/' + encodeURIComponent(room))
-        .then(res => {
-          if (!res.ok) return null;
-          return res.json();
-        })
+      fetch("/api/sync/" + encodeURIComponent(room), { cache: "no-store" })
+        .then(res => (res.ok ? res.json() : null))
         .then(data => {
           if (data && data.success && data.state) {
             handleIncomingState(data.state);
           }
         })
-        .catch(() => {
-          // On network error or offline drop: silently ignore; current scoreboard stays locked on screen
-        });
+        .catch(() => {});
     }
-    fetchApiState();
 
-    // 4. BROADCASTCHANNEL API FOR LOCAL ZERO-LATENCY CROSS-TAB SYNC (Works 100% offline on same PC!)
+    // NETWORK OFFLINE / ONLINE / VISIBILITY WAKEUPS
+    function reconnectAllChannels() {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      if (!wsConnected && !wsConnecting) {
+        wsRetryAttempt = 0;
+        connectWebSocket();
+      }
+      if (!sseConnected) {
+        sseRetryAttempt = 0;
+        connectSse();
+      }
+      if (!mqttConnected) {
+        mqttBrokerIdx = 0;
+        connectMqtt();
+      }
+      if (!firebaseCfg) {
+        initFirestoreSync();
+      } else if (!firestoreConnected) {
+        pollFirestoreRest();
+      }
+      fetchApiState();
+    }
+
+    window.addEventListener("offline", () => {
+      wsConnected = false;
+      sseConnected = false;
+      mqttConnected = false;
+      console.warn("[Overlay] Network offline. Retaining scoreboard locked on screen.");
+    });
+
+    window.addEventListener("online", reconnectAllChannels);
+    window.addEventListener("focus", reconnectAllChannels);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        reconnectAllChannels();
+      }
+    });
+
+    // 6. BROADCASTCHANNEL API FOR LOCAL ZERO-LATENCY CROSS-TAB SYNC (Works 100% offline on same PC!)
     try {
       const channel = new BroadcastChannel("platnumz_scoreboard_bus");
       channel.onmessage = (event) => {
         if (event.data && typeof event.data === "object") {
+          if (event.data.room && room && event.data.room !== room) return;
           handleIncomingState(event.data);
         }
       };
     } catch (e) {}
 
-    // 5. LOCALSTORAGE EVENT LISTENER (Works 100% offline on same PC!)
+    // 7. LOCALSTORAGE EVENT LISTENER (Works 100% offline on same PC!)
     window.addEventListener("storage", (e) => {
       if ((e.key === "platnumz-scoreboard-state" || e.key === "platnumz_state_" + room) && e.newValue) {
         try {
-          handleIncomingState(JSON.parse(e.newValue));
+          const parsed = JSON.parse(e.newValue);
+          if (e.key === "platnumz-scoreboard-state" && parsed && parsed.room && room && parsed.room !== room) {
+            return;
+          }
+          handleIncomingState(parsed);
         } catch (err) {}
       }
     });
 
-    // 6. PERIODIC SAFETY POLLING (Only runs when online and MQTT is disconnected)
+    // Boot all real-time channels
+    connectWebSocket();
+    initFirestoreSync();
+    connectSse();
+    connectMqtt();
+    fetchApiState();
+
+    // 8. PERIODIC SAFETY POLLING (Never blocked by MQTT alone; adapts rate based on active push streams)
     setInterval(() => {
-      if (!mqttConnected && (typeof navigator === "undefined" || navigator.onLine)) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const hasRealtimePush = wsConnected || firestoreConnected || sseConnected;
+      if (!hasRealtimePush) {
         fetchApiState();
+        pollFirestoreRest();
       }
-    }, 5000);
+    }, 4000);
+
+    setInterval(() => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      if (!firestoreConnected) {
+        pollFirestoreRest();
+      }
+      fetchApiState();
+    }, 12000);
   </script>
 </body>
 </html>

@@ -83,6 +83,7 @@ export interface ScoreState {
   overlayPosition?: 'bottom' | 'top';
   activeShooter?: 0 | 1 | 2;
   updatedAt: number;
+  forceReset?: boolean;
 }
 
 export default function App() {
@@ -374,21 +375,32 @@ export default function App() {
 
   const syncEngineRef = useRef<RealtimeSyncEngine | null>(null);
 
-  // Initialize Universal Real-Time Sync Engine (MQTT WebSockets + BroadcastChannel + LocalStorage)
+  // Initialize Universal Real-Time Sync Engine (Same-Origin WS + Cloud Firestore + MQTT + BroadcastChannel + LocalStorage)
   useEffect(() => {
     const engine = new RealtimeSyncEngine({
       onStateReceived: (remoteState) => {
+        const remoteTime = Number(remoteState.updatedAt) || 0;
+        const isForceReset = remoteState.forceReset === true;
         setState((prev) => {
-          const remoteTime = Number(remoteState.updatedAt) || 0;
           const localTime = Number(prev.updatedAt) || 0;
-          // Never overwrite an active match with default baseline placeholder (<= 1)
-          if (localTime > 1 && remoteTime <= 1) {
-            return prev;
+          if (!isForceReset) {
+            // Never overwrite an active match with default baseline placeholder (<= 1)
+            if (localTime > 1 && remoteTime <= 1) {
+              return prev;
+            }
+            if (localTime > remoteTime && localTime > 1) {
+              return prev;
+            }
           }
-          if (localTime > remoteTime && localTime > 1) {
-            return prev;
-          }
-          const merged = { ...prev, ...remoteState };
+          const cleanRemote = { ...remoteState };
+          delete cleanRemote.forceReset;
+          const nextTime = isForceReset
+            ? Math.max(remoteTime || Date.now(), localTime + 1, Date.now())
+            : remoteTime > 0
+              ? remoteTime
+              : localTime;
+          engine.notifyRemoteTime(nextTime);
+          const merged = { ...prev, ...cleanRemote, updatedAt: nextTime };
           try {
             const serialized = JSON.stringify(merged);
             localStorage.setItem('platnumz-scoreboard-state', serialized);
@@ -405,6 +417,9 @@ export default function App() {
       },
       onStatusChange: (status) => {
         setSyncStatus(status);
+      },
+      onSyncError: (msg) => {
+        showToast(msg);
       }
     });
 
@@ -423,65 +438,61 @@ export default function App() {
     }
   }, [state.room]);
 
-  // When user logs in with their personalized profile, adopt their personal channel and branding
-  useEffect(() => {
-    if (userProfile) {
-      setState((prev) => {
-        // If current room is still the generic default or matches old profile, update to personal channel
-        const shouldAdoptChannel = !prev.room || prev.room === 'platnumz-live-match' || prev.room === userProfile.channelSlug;
-        const updatedRoom = shouldAdoptChannel ? userProfile.channelSlug : prev.room;
-        const updatedBrand = userProfile.brandName || prev.brand;
-        const updatedVenue = prev.venue === 'HARARE, ZIMBABWE' && userProfile.defaultVenue ? userProfile.defaultVenue : prev.venue;
-        
-        if (updatedRoom !== prev.room || updatedBrand !== prev.brand) {
-          const merged = {
-            ...prev,
-            room: updatedRoom,
-            brand: updatedBrand,
-            venue: updatedVenue,
-            updatedAt: Date.now()
-          };
-          syncState(merged);
-          return merged;
-        }
-        return prev;
-      });
-    }
-  }, [userProfile]);
-
   const syncDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const pendingSyncStateRef = useRef<ScoreState | null>(null);
   const latestStateRef = useRef<ScoreState>(state);
   latestStateRef.current = state;
 
+  const getNextTs = useCallback((prevTs?: number) => {
+    const base = prevTs ?? latestStateRef.current.updatedAt ?? 0;
+    if (syncEngineRef.current) {
+      return syncEngineRef.current.getNextTimestamp(base);
+    }
+    return Math.max(Date.now(), (Number(base) || 0) + 1);
+  }, []);
+
   // REAL-TIME MULTI-CHANNEL SYNC (Immediate for score buttons, debounced for text typing)
   const syncState = useCallback((newState: ScoreState, immediate: boolean = true) => {
-    const withTimestamp = {
-      ...newState,
-      updatedAt: newState.updatedAt && newState.updatedAt > 1 ? newState.updatedAt : Date.now()
-    };
+    const cleanTarget: ScoreState = { ...newState };
+    const isForceReset = cleanTarget.forceReset === true;
+    delete cleanTarget.forceReset;
+
+    const nextTime =
+      cleanTarget.updatedAt && cleanTarget.updatedAt > 1
+        ? cleanTarget.updatedAt
+        : getNextTs(latestStateRef.current.updatedAt);
+
+    const localSnapshot: ScoreState = { ...cleanTarget, updatedAt: nextTime };
+    const wirePayload: ScoreState = isForceReset
+      ? { ...localSnapshot, forceReset: true }
+      : localSnapshot;
 
     // 1. ALWAYS update local React state immediately so text inputs & UI never stutter or lag
-    setState(withTimestamp);
-    pendingSyncStateRef.current = withTimestamp;
+    latestStateRef.current = localSnapshot;
+    setState(localSnapshot);
+    pendingSyncStateRef.current = wirePayload;
 
     const executeSync = (targetState: ScoreState, isImmediate: boolean) => {
-      setSyncStatus('syncing');
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncStatus('offline');
+      }
 
-      // Permanent LocalStorage with multi-key backup
+      // Permanent LocalStorage with multi-key backup (strip transient forceReset)
+      const persistedState = { ...targetState };
+      delete persistedState.forceReset;
       try {
-        const serialized = JSON.stringify(targetState);
+        const serialized = JSON.stringify(persistedState);
         localStorage.setItem('platnumz-scoreboard-state', serialized);
-        if (targetState.room) {
-          localStorage.setItem(`platnumz_state_${targetState.room}`, serialized);
+        if (persistedState.room) {
+          localStorage.setItem(`platnumz_state_${persistedState.room}`, serialized);
         }
         sessionStorage.setItem('platnumz-scoreboard-state', serialized);
-        if (targetState.room) {
-          sessionStorage.setItem(`platnumz_state_${targetState.room}`, serialized);
+        if (persistedState.room) {
+          sessionStorage.setItem(`platnumz_state_${persistedState.room}`, serialized);
         }
       } catch (e) {}
 
-      // Publish via Realtime Engine (MQTT + BroadcastChannel + LocalStorage + Firestore + API)
+      // Publish via Realtime Engine (WS + Firestore + MQTT + BroadcastChannel + LocalStorage + API)
       if (syncEngineRef.current) {
         syncEngineRef.current.publish(targetState, isImmediate);
       }
@@ -492,7 +503,7 @@ export default function App() {
         clearTimeout(syncDebounceTimerRef.current);
         syncDebounceTimerRef.current = null;
       }
-      executeSync(withTimestamp, true);
+      executeSync(wirePayload, true);
     } else {
       // Debounce network & disk writes for typing/erasing (300ms)
       if (syncDebounceTimerRef.current) {
@@ -505,7 +516,42 @@ export default function App() {
         }
       }, 300);
     }
-  }, []);
+  }, [getNextTs]);
+
+  // When user logs in with their personalized profile, adopt their personal channel and branding
+  // WITHOUT overwriting live cloud match state if this device only holds blank baseline defaults (updatedAt <= 1)
+  useEffect(() => {
+    if (!userProfile) return;
+    const prev = latestStateRef.current;
+    const shouldAdoptChannel = !prev.room || prev.room === 'platnumz-live-match' || prev.room === userProfile.channelSlug;
+    const updatedRoom = shouldAdoptChannel ? userProfile.channelSlug : prev.room;
+    const updatedBrand = userProfile.brandName || prev.brand;
+    const updatedVenue = prev.venue === 'HARARE, ZIMBABWE' && userProfile.defaultVenue ? userProfile.defaultVenue : prev.venue;
+
+    if (updatedRoom !== prev.room || updatedBrand !== prev.brand || updatedVenue !== prev.venue) {
+      if (Number(prev.updatedAt) > 1) {
+        const merged: ScoreState = {
+          ...prev,
+          room: updatedRoom,
+          brand: updatedBrand,
+          venue: updatedVenue,
+          updatedAt: getNextTs(prev.updatedAt)
+        };
+        syncState(merged, true);
+      } else {
+        // Fresh device on baseline defaults: switch room locally so sync engine/SSE/Firestore pull live match!
+        const nextLocal: ScoreState = {
+          ...prev,
+          room: updatedRoom,
+          brand: updatedBrand,
+          venue: updatedVenue,
+          updatedAt: 1
+        };
+        latestStateRef.current = nextLocal;
+        setState(nextLocal);
+      }
+    }
+  }, [userProfile, getNextTs, syncState]);
 
   const flushSync = useCallback(() => {
     if (syncDebounceTimerRef.current) {
@@ -514,11 +560,13 @@ export default function App() {
     }
     if (pendingSyncStateRef.current) {
       const target = pendingSyncStateRef.current;
+      const persisted = { ...target };
+      delete persisted.forceReset;
       try {
-        const serialized = JSON.stringify(target);
+        const serialized = JSON.stringify(persisted);
         localStorage.setItem('platnumz-scoreboard-state', serialized);
-        if (target.room) {
-          localStorage.setItem(`platnumz_state_${target.room}`, serialized);
+        if (persisted.room) {
+          localStorage.setItem(`platnumz_state_${persisted.room}`, serialized);
         }
       } catch (e) {}
       if (syncEngineRef.current) {
@@ -527,86 +575,143 @@ export default function App() {
     }
   }, []);
 
-  // Listen to incoming real-time updates from Server SSE & API (when deployed with Node.js/Express)
+  // Listen to incoming real-time updates from Server SSE & API with resilient auto-reconnect
   useEffect(() => {
     const currentRoom = state.room || 'platnumz-live-match';
-
-    // Initial server fetch: compare timestamps so user-entered details are never replaced with older server defaults
-    fetch(`/api/sync/${encodeURIComponent(currentRoom)}`)
-      .then((res) => {
-        if (!res.ok) return null;
-        return res.json();
-      })
-      .then((data) => {
-        if (data && data.success && data.state) {
-          setState((prev) => {
-            const serverTime = Number(data.state.updatedAt) || 0;
-            const localTime = Number(prev.updatedAt) || 0;
-            // Never overwrite real local match with default baseline server state (<= 1)
-            if (localTime > 1 && serverTime <= 1) {
-              fetch(`/api/sync/${encodeURIComponent(currentRoom)}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(prev)
-              }).catch(() => {});
-              return prev;
-            }
-            if (localTime > serverTime && localTime > 1) {
-              fetch(`/api/sync/${encodeURIComponent(currentRoom)}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(prev)
-              }).catch(() => {});
-              return prev;
-            }
-            const merged = { ...prev, ...data.state };
-            try {
-              const serialized = JSON.stringify(merged);
-              localStorage.setItem('platnumz-scoreboard-state', serialized);
-              if (merged.room) {
-                localStorage.setItem(`platnumz_state_${merged.room}`, serialized);
-              }
-            } catch (e) {}
-            return merged;
-          });
-        }
-      })
-      .catch(() => {});
-
-    // SSE connection for live updates from custom Node/VPS server
+    let disposed = false;
     let sse: EventSource | null = null;
-    try {
-      sse = new EventSource(`/api/sync/${encodeURIComponent(currentRoom)}/events`);
-      sse.onmessage = (event) => {
-        if (event.data) {
+    let sseReconnectTimer: NodeJS.Timeout | null = null;
+    let sseRetryCount = 0;
+
+    const applyIncomingFromServer = (remoteState: ScoreState) => {
+      const serverTime = Number(remoteState.updatedAt) || 0;
+      const isForceReset = remoteState.forceReset === true;
+      setState((prev) => {
+        const localTime = Number(prev.updatedAt) || 0;
+        if (!isForceReset) {
+          // Never overwrite real local match with default baseline server state (<= 1)
+          if (localTime > 1 && serverTime <= 1) {
+            fetch(`/api/sync/${encodeURIComponent(currentRoom)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(prev)
+            }).catch(() => {});
+            return prev;
+          }
+          if (localTime > serverTime && localTime > 1) {
+            fetch(`/api/sync/${encodeURIComponent(currentRoom)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(prev)
+            }).catch(() => {});
+            return prev;
+          }
+        }
+        const cleanRemote = { ...remoteState };
+        delete cleanRemote.forceReset;
+        const nextTime = isForceReset
+          ? Math.max(serverTime || Date.now(), localTime + 1, Date.now())
+          : serverTime > 0
+            ? serverTime
+            : localTime;
+        syncEngineRef.current?.notifyRemoteTime(nextTime);
+        const merged = { ...prev, ...cleanRemote, updatedAt: nextTime };
+        try {
+          const serialized = JSON.stringify(merged);
+          localStorage.setItem('platnumz-scoreboard-state', serialized);
+          if (merged.room) {
+            localStorage.setItem(`platnumz_state_${merged.room}`, serialized);
+          }
+        } catch (e) {}
+        return merged;
+      });
+    };
+
+    const fetchServerState = () => {
+      if (disposed) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      fetch(`/api/sync/${encodeURIComponent(currentRoom)}`, { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!disposed && data && data.success && data.state) {
+            applyIncomingFromServer(data.state);
+          }
+        })
+        .catch(() => {});
+    };
+
+    const connectSse = () => {
+      if (disposed) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (sse) {
+        try { sse.close(); } catch (e) {}
+        sse = null;
+      }
+      try {
+        sse = new EventSource(`/api/sync/${encodeURIComponent(currentRoom)}/events`);
+        sse.onopen = () => {
+          if (disposed) return;
+          sseRetryCount = 0;
+          syncEngineRef.current?.setSseConnected(true);
+        };
+        sse.onmessage = (event) => {
+          if (disposed || !event.data) return;
           try {
             const remoteState = JSON.parse(event.data);
             if (remoteState && typeof remoteState === 'object') {
-              setState((prev) => {
-                const remoteTime = Number(remoteState.updatedAt) || 0;
-                const localTime = Number(prev.updatedAt) || 0;
-                if (localTime > remoteTime && localTime > 1) {
-                  return prev;
-                }
-                const merged = { ...prev, ...remoteState };
-                try {
-                  localStorage.setItem('platnumz-scoreboard-state', JSON.stringify(merged));
-                } catch (e) {}
-                return merged;
-              });
-              setSyncStatus('connected');
+              applyIncomingFromServer(remoteState);
+              syncEngineRef.current?.setSseConnected(true);
             }
           } catch (e) {}
-        }
-      };
-      sse.onerror = () => {
-        // Tolerates serverless hosts where SSE is not persistent
-        if (sse) sse.close();
-      };
-    } catch (e) {}
+        };
+        sse.onerror = () => {
+          syncEngineRef.current?.setSseConnected(false);
+          if (sse) {
+            try { sse.close(); } catch (e) {}
+            sse = null;
+          }
+          if (!disposed && !sseReconnectTimer && (typeof navigator === 'undefined' || navigator.onLine)) {
+            const delays = [2000, 5000, 10000];
+            const delay = delays[Math.min(sseRetryCount, delays.length - 1)];
+            sseRetryCount++;
+            sseReconnectTimer = setTimeout(() => {
+              sseReconnectTimer = null;
+              connectSse();
+            }, delay);
+          }
+        };
+      } catch (e) {}
+    };
+
+    fetchServerState();
+    connectSse();
+
+    const handleResume = () => {
+      if (disposed) return;
+      fetchServerState();
+      if (!sse || sse.readyState === EventSource.CLOSED) {
+        sseRetryCount = 0;
+        connectSse();
+      }
+    };
+    const handleVis = () => {
+      if (document.visibilityState === 'visible') handleResume();
+    };
+
+    window.addEventListener('online', handleResume);
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleVis);
 
     return () => {
-      if (sse) sse.close();
+      disposed = true;
+      syncEngineRef.current?.setSseConnected(false);
+      if (sseReconnectTimer) clearTimeout(sseReconnectTimer);
+      if (sse) {
+        try { sse.close(); } catch (e) {}
+      }
+      window.removeEventListener('online', handleResume);
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleVis);
     };
   }, [state.room]);
 
@@ -651,67 +756,60 @@ export default function App() {
   });
 
   const updateScore = (player: 1 | 2, delta: number) => {
-    setState((prev) => {
-      const key = player === 1 ? 'score1' : 'score2';
-      const newScore = Math.max(0, Math.min(999, prev[key] + delta));
-      if (delta > 0) playScoreChime();
-      const updated = { ...prev, [key]: newScore, updatedAt: Date.now() };
-      syncState(updated);
-      return updated;
-    });
+    const prev = latestStateRef.current;
+    const key = player === 1 ? 'score1' : 'score2';
+    const newScore = Math.max(0, Math.min(999, prev[key] + delta));
+    if (delta > 0) playScoreChime();
+    const updated: ScoreState = { ...prev, [key]: newScore, updatedAt: getNextTs(prev.updatedAt) };
+    syncState(updated, true);
   };
 
   const updateBreakAndRun = (player: 1 | 2, delta: number) => {
-    setState((prev) => {
-      const key = player === 1 ? 'br1' : 'br2';
-      const current = prev[key] || 0;
-      const nextVal = Math.max(0, Math.min(99, current + delta));
-      if (delta > 0) playBreakAndRunChime();
-      const updated = { ...prev, [key]: nextVal, updatedAt: Date.now() };
-      syncState(updated);
-      showToast(`P${player} Break & Run: ${nextVal}`);
-      return updated;
-    });
+    const prev = latestStateRef.current;
+    const key = player === 1 ? 'br1' : 'br2';
+    const current = prev[key] || 0;
+    const nextVal = Math.max(0, Math.min(99, current + delta));
+    if (delta > 0) playBreakAndRunChime();
+    const updated: ScoreState = { ...prev, [key]: nextVal, updatedAt: getNextTs(prev.updatedAt) };
+    syncState(updated, true);
+    showToast(`P${player} Break & Run: ${nextVal}`);
   };
 
   const updateApple = (player: 1 | 2, color: 'red' | 'green', delta: number) => {
-    setState((prev) => {
-      const key = (player === 1
-        ? (color === 'red' ? 'appleRed1' : 'appleGreen1')
-        : (color === 'red' ? 'appleRed2' : 'appleGreen2')) as 'appleRed1' | 'appleGreen1' | 'appleRed2' | 'appleGreen2';
-      const current = prev[key] || 0;
-      const nextVal = Math.max(0, Math.min(99, current + delta));
-      if (delta > 0) playBreakAndRunChime();
-      const updated = { ...prev, [key]: nextVal, updatedAt: Date.now() };
-      syncState(updated);
-      showToast(`P${player} ${color === 'red' ? '🍎 Red Apple (One Visit Clearance)' : '🍏 Green Apple (Break & Run)'}: ${nextVal}`);
-      return updated;
-    });
+    const prev = latestStateRef.current;
+    const key = (player === 1
+      ? (color === 'red' ? 'appleRed1' : 'appleGreen1')
+      : (color === 'red' ? 'appleRed2' : 'appleGreen2')) as 'appleRed1' | 'appleGreen1' | 'appleRed2' | 'appleGreen2';
+    const current = prev[key] || 0;
+    const nextVal = Math.max(0, Math.min(99, current + delta));
+    if (delta > 0) playBreakAndRunChime();
+    const updated: ScoreState = { ...prev, [key]: nextVal, updatedAt: getNextTs(prev.updatedAt) };
+    syncState(updated, true);
+    showToast(`P${player} ${color === 'red' ? '🍎 Red Apple (One Visit Clearance)' : '🍏 Green Apple (Break & Run)'}: ${nextVal}`);
   };
 
   const setActiveShooter = (target: 0 | 1 | 2) => {
-    setState((prev) => {
-      const current = prev.activeShooter || 0;
-      const nextShooter: 0 | 1 | 2 = target !== 0 && current === target ? 0 : target;
-      const updated = { ...prev, activeShooter: nextShooter, updatedAt: Date.now() };
-      syncState(updated, true);
-      if (nextShooter === 0) {
-        showToast('On Table indicator removed');
-      } else {
-        const rawName = nextShooter === 1 ? (prev.name1 || 'PLAYER 1') : (prev.name2 || 'PLAYER 2');
-        showToast(`${stripNameBoldMarkers(rawName)} marked ON TABLE`);
-      }
-      return updated;
-    });
+    const prev = latestStateRef.current;
+    const current = prev.activeShooter || 0;
+    const nextShooter: 0 | 1 | 2 = target !== 0 && current === target ? 0 : target;
+    const updated: ScoreState = { ...prev, activeShooter: nextShooter, updatedAt: getNextTs(prev.updatedAt) };
+    syncState(updated, true);
+    if (nextShooter === 0) {
+      showToast('On Table indicator removed');
+    } else {
+      const rawName = nextShooter === 1 ? (prev.name1 || 'PLAYER 1') : (prev.name2 || 'PLAYER 2');
+      showToast(`${stripNameBoldMarkers(rawName)} marked ON TABLE`);
+    }
   };
 
   const applyNameBoldMode = (player: 1 | 2, mode: 'all' | 'normal' | 'first' | 'last' | 'selection') => {
+    const prev = latestStateRef.current;
     const nameKey = player === 1 ? 'name1' : 'name2';
     const boldKey = player === 1 ? 'nameBold1' : 'nameBold2';
     const inputEl = player === 1 ? name1InputRef.current : name2InputRef.current;
 
     if (mode === 'selection') {
-      const currentRaw = state[nameKey] || '';
+      const currentRaw = prev[nameKey] || '';
       const start = inputEl?.selectionStart ?? 0;
       const end = inputEl?.selectionEnd ?? 0;
 
@@ -736,113 +834,104 @@ export default function App() {
         nextName = currentRaw.slice(0, start) + `**${cleanSelected}**` + currentRaw.slice(end);
       }
 
-      setState((prev) => {
-        const updated = {
-          ...prev,
-          [nameKey]: nextName,
-          [boldKey]: false,
-          updatedAt: Date.now()
-        };
-        syncState(updated, true);
-        return updated;
-      });
+      const updated: ScoreState = {
+        ...prev,
+        [nameKey]: nextName,
+        [boldKey]: false,
+        updatedAt: getNextTs(prev.updatedAt)
+      };
+      syncState(updated, true);
       showToast(`P${player} partial bold updated`);
       return;
     }
 
-    setState((prev) => {
-      const clean = stripNameBoldMarkers(prev[nameKey] || '').trim();
-      let nextName = prev[nameKey] || '';
-      let nextAllBold = prev[boldKey] !== false;
+    const clean = stripNameBoldMarkers(prev[nameKey] || '').trim();
+    let nextName = prev[nameKey] || '';
+    let nextAllBold = prev[boldKey] !== false;
 
-      if (mode === 'all') {
-        nextName = stripNameBoldMarkers(prev[nameKey] || '');
-        nextAllBold = true;
-        showToast(`P${player} full name set to Bold`);
-      } else if (mode === 'normal') {
-        nextName = stripNameBoldMarkers(prev[nameKey] || '');
-        nextAllBold = false;
-        showToast(`P${player} name set to Normal weight`);
-      } else if (mode === 'first') {
-        const words = clean.split(/\s+/).filter(Boolean);
-        if (words.length > 0) {
-          nextName = words.length === 1 ? `**${words[0]}**` : `**${words[0]}** ${words.slice(1).join(' ')}`;
-        }
-        nextAllBold = false;
-        showToast(`P${player} first word set to Bold`);
-      } else if (mode === 'last') {
-        const words = clean.split(/\s+/).filter(Boolean);
-        if (words.length > 0) {
-          nextName =
-            words.length === 1
-              ? `**${words[0]}**`
-              : `${words.slice(0, -1).join(' ')} **${words[words.length - 1]}**`;
-        }
-        nextAllBold = false;
-        showToast(`P${player} last word set to Bold`);
+    if (mode === 'all') {
+      nextName = stripNameBoldMarkers(prev[nameKey] || '');
+      nextAllBold = true;
+      showToast(`P${player} full name set to Bold`);
+    } else if (mode === 'normal') {
+      nextName = stripNameBoldMarkers(prev[nameKey] || '');
+      nextAllBold = false;
+      showToast(`P${player} name set to Normal weight`);
+    } else if (mode === 'first') {
+      const words = clean.split(/\s+/).filter(Boolean);
+      if (words.length > 0) {
+        nextName = words.length === 1 ? `**${words[0]}**` : `**${words[0]}** ${words.slice(1).join(' ')}`;
       }
+      nextAllBold = false;
+      showToast(`P${player} first word set to Bold`);
+    } else if (mode === 'last') {
+      const words = clean.split(/\s+/).filter(Boolean);
+      if (words.length > 0) {
+        nextName =
+          words.length === 1
+            ? `**${words[0]}**`
+            : `${words.slice(0, -1).join(' ')} **${words[words.length - 1]}**`;
+      }
+      nextAllBold = false;
+      showToast(`P${player} last word set to Bold`);
+    }
 
-      const updated = {
-        ...prev,
-        [nameKey]: nextName,
-        [boldKey]: nextAllBold,
-        updatedAt: Date.now()
-      };
-      syncState(updated, true);
-      return updated;
-    });
+    const updated: ScoreState = {
+      ...prev,
+      [nameKey]: nextName,
+      [boldKey]: nextAllBold,
+      updatedAt: getNextTs(prev.updatedAt)
+    };
+    syncState(updated, true);
   };
 
   const swapPlayers = () => {
-    setState((prev) => {
-      const nextShooter: 0 | 1 | 2 =
-        prev.activeShooter === 1 ? 2 : prev.activeShooter === 2 ? 1 : 0;
-      const updated = {
-        ...prev,
-        name1: prev.name2,
-        name2: prev.name1,
-        nameBold1: prev.nameBold2 ?? true,
-        nameBold2: prev.nameBold1 ?? true,
-        flag1: prev.flag2,
-        flag2: prev.flag1,
-        avatar1: prev.avatar2,
-        avatar2: prev.avatar1,
-        score1: prev.score2,
-        score2: prev.score1,
-        br1: prev.br2 || 0,
-        br2: prev.br1 || 0,
-        appleRed1: prev.appleRed2 || 0,
-        appleRed2: prev.appleRed1 || 0,
-        appleGreen1: prev.appleGreen2 || 0,
-        appleGreen2: prev.appleGreen1 || 0,
-        activeShooter: nextShooter,
-        updatedAt: Date.now()
-      };
-      syncState(updated);
-      showToast('Swapped Players, Flags & Stats');
-      return updated;
-    });
+    const prev = latestStateRef.current;
+    const nextShooter: 0 | 1 | 2 =
+      prev.activeShooter === 1 ? 2 : prev.activeShooter === 2 ? 1 : 0;
+    const updated: ScoreState = {
+      ...prev,
+      name1: prev.name2,
+      name2: prev.name1,
+      nameBold1: prev.nameBold2 ?? true,
+      nameBold2: prev.nameBold1 ?? true,
+      flag1: prev.flag2,
+      flag2: prev.flag1,
+      avatar1: prev.avatar2,
+      avatar2: prev.avatar1,
+      score1: prev.score2,
+      score2: prev.score1,
+      br1: prev.br2 || 0,
+      br2: prev.br1 || 0,
+      appleRed1: prev.appleRed2 || 0,
+      appleRed2: prev.appleRed1 || 0,
+      appleGreen1: prev.appleGreen2 || 0,
+      appleGreen2: prev.appleGreen1 || 0,
+      activeShooter: nextShooter,
+      updatedAt: getNextTs(prev.updatedAt)
+    };
+    syncState(updated, true);
+    showToast('Swapped Players, Flags & Stats');
   };
 
   const executeResetScores = () => {
-    setState((prev) => {
-      const updated = {
-        ...prev,
-        score1: 0,
-        score2: 0,
-        br1: 0,
-        br2: 0,
-        appleRed1: 0,
-        appleGreen1: 0,
-        appleRed2: 0,
-        appleGreen2: 0,
-        activeShooter: 0 as const,
-        updatedAt: Date.now()
-      };
-      syncState(updated);
-      showToast('Scores & Apples reset to 0');
-      return updated;
-    });
+    const prev = latestStateRef.current;
+    const updated: ScoreState = {
+      ...prev,
+      score1: 0,
+      score2: 0,
+      br1: 0,
+      br2: 0,
+      appleRed1: 0,
+      appleGreen1: 0,
+      appleRed2: 0,
+      appleGreen2: 0,
+      activeShooter: 0 as const,
+      updatedAt: getNextTs(prev.updatedAt),
+      forceReset: true
+    };
+    syncState(updated, true);
+    showToast('Scores & Apples reset to 0');
   };
 
   const resetScores = () => {
@@ -858,6 +947,7 @@ export default function App() {
   };
 
   const executeResetToDefaults = () => {
+    const prev = latestStateRef.current;
     const defaults: ScoreState = {
       name1: 'PLAYER 1',
       name2: 'PLAYER 2',
@@ -880,13 +970,13 @@ export default function App() {
       pot: '$500',
       showPot: true,
       brand: 'KRAVO PLATNUMZ OFFICIAL',
-      room: state.room || 'platnumz-live-match',
+      room: prev.room || 'platnumz-live-match',
       overlayPosition: 'bottom',
       activeShooter: 0,
-      updatedAt: Date.now()
+      updatedAt: getNextTs(prev.updatedAt),
+      forceReset: true
     };
-    setState(defaults);
-    syncState(defaults);
+    syncState(defaults, true);
     showToast('Scoreboard reset to default template (0 - 0)');
   };
 
@@ -903,13 +993,11 @@ export default function App() {
   };
 
   const selectCountryForPlayer = (c: Country, player: 1 | 2) => {
-    setState((prev) => {
-      const key = player === 1 ? 'flag1' : 'flag2';
-      const updated = { ...prev, [key]: c.flag, updatedAt: Date.now() };
-      syncState(updated);
-      showToast(`Player ${player} flag set to ${c.name} ${c.flag}`);
-      return updated;
-    });
+    const prev = latestStateRef.current;
+    const key = player === 1 ? 'flag1' : 'flag2';
+    const updated: ScoreState = { ...prev, [key]: c.flag, updatedAt: getNextTs(prev.updatedAt) };
+    syncState(updated, true);
+    showToast(`Player ${player} flag set to ${c.name} ${c.flag}`);
     setTargetPlayerForFlag(null);
   };
 
@@ -1503,17 +1591,32 @@ Generated on: ${new Date().toLocaleString()}`;
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Real-time sync badge */}
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-[11px] font-bold">
+            {/* Real-time sync status & manual reconnect button (visible on mobile and desktop) */}
+            <button
+              type="button"
+              onClick={() => {
+                syncEngineRef.current?.reconnectNow();
+                showToast('Reconnecting real-time sync channels…');
+              }}
+              title="Tap to refresh & reconnect real-time sync channels"
+              className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded-full bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[10px] sm:text-[11px] font-bold transition active:scale-95"
+            >
               <span
-                className={`w-2 h-2 rounded-full ${
-                  syncStatus === 'connected' ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400 animate-pulse'
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  syncStatus === 'connected'
+                    ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+                    : syncStatus === 'syncing'
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-rose-500 shadow-[0_0_8px_#f43f5e]'
                 }`}
               />
-              <span className="text-slate-300">
-                {syncStatus === 'connected' ? 'Live Synced' : 'Syncing…'}
+              <span className="text-slate-300 sm:hidden">
+                {syncStatus === 'connected' ? 'Live' : syncStatus === 'syncing' ? 'Sync…' : 'Offline'}
               </span>
-            </div>
+              <span className="text-slate-300 hidden sm:inline">
+                {syncStatus === 'connected' ? 'Live Synced' : syncStatus === 'syncing' ? 'Syncing…' : 'Offline'}
+              </span>
+            </button>
 
             {/* Post-Match Report button */}
             <button
