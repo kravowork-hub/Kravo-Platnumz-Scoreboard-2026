@@ -1750,6 +1750,7 @@
       const isForceReset = data.forceReset === true;
       const cleanData = Object.assign({}, data);
       delete cleanData.forceReset;
+      delete cleanData._senderId;
 
       const rawIncomingTime = Number(cleanData.updatedAt) || 0;
       const incomingTime = isForceReset
@@ -1996,6 +1997,10 @@
             const data = JSON.parse(message.payloadString);
             if (data && typeof data === "object") {
               mqttConnected = true;
+              const isRetained = Boolean(message.retained);
+              if (isRetained && (room === "platnumz-live-match" || lastUpdatedAt > 1)) {
+                return;
+              }
               handleIncomingState(data);
             }
           } catch (e) {}

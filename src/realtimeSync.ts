@@ -5,11 +5,13 @@ import { doc, setDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 
 export type SyncStatus = 'connected' | 'syncing' | 'offline';
+export type SyncMode = 'auto' | 'local' | 'cloud';
 
 export interface SyncEngineOptions {
   onStateReceived: (state: ScoreState) => void;
   onStatusChange?: (status: SyncStatus) => void;
   onSyncError?: (message: string) => void;
+  initialSyncMode?: SyncMode;
 }
 
 const BROKERS = [
@@ -71,11 +73,13 @@ export class RealtimeSyncEngine {
   private pendingHttpState: { room: string; state: ScoreState } | null = null;
   private lastSeenTime = 1;
   private lastReportedStatus: SyncStatus | null = null;
+  private syncMode: SyncMode = 'auto';
 
   constructor(options: SyncEngineOptions) {
     this.onStateReceived = options.onStateReceived;
     this.onStatusChange = options.onStatusChange;
     this.onSyncError = options.onSyncError;
+    this.syncMode = options.initialSyncMode || 'auto';
     this.clientId = 'platnumz_' + Math.random().toString(36).substring(2, 10);
 
     try {
@@ -140,6 +144,33 @@ export class RealtimeSyncEngine {
   public setSseConnected(connected: boolean) {
     this.sseConnected = connected;
     this.updateStatus();
+  }
+
+  public getSyncMode(): SyncMode {
+    return this.syncMode;
+  }
+
+  public setSyncMode(mode: SyncMode) {
+    this.syncMode = mode;
+    if (mode === 'local') {
+      if (this.mqttReconnectTimer) {
+        clearTimeout(this.mqttReconnectTimer);
+        this.mqttReconnectTimer = null;
+      }
+      if (this.mqttClient) {
+        try {
+          if (this.mqttClient.isConnected()) this.mqttClient.disconnect();
+        } catch (e) {}
+        this.mqttClient = null;
+      }
+      this.mqttConnected = false;
+      this.mqttConnecting = false;
+      this.updateStatus();
+    } else {
+      if (!this.mqttConnected && !this.mqttConnecting && this.currentRoom) {
+        this.connectMqtt();
+      }
+    }
   }
 
   private emitIncomingState(data: any) {
@@ -469,6 +500,12 @@ export class RealtimeSyncEngine {
 
   private connectMqtt() {
     if (this.destroyed || typeof window === 'undefined') return;
+    if (this.syncMode === 'local') {
+      this.mqttConnected = false;
+      this.mqttConnecting = false;
+      this.updateStatus();
+      return;
+    }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       this.updateStatus();
       return;
@@ -513,6 +550,17 @@ export class RealtimeSyncEngine {
             const data = JSON.parse(payload);
             if (data && typeof data === 'object') {
               this.mqttConnected = true;
+              // Ignore self-echoes and ignore retained messages on shared public room or when controller already holds active state
+              if (data._senderId && data._senderId === this.clientId) {
+                this.updateStatus();
+                return;
+              }
+              const isRetained = Boolean((message as any).retained);
+              if (isRetained && (this.currentRoom === 'platnumz-live-match' || this.lastSeenTime > 1)) {
+                this.updateStatus();
+                return;
+              }
+              delete data._senderId;
               this.emitIncomingState(data);
               this.updateStatus();
             }
@@ -580,14 +628,17 @@ export class RealtimeSyncEngine {
   }
 
   private sendMqtt(state: ScoreState) {
+    if (this.syncMode === 'local') return;
     const room = state.room || this.currentRoom || 'platnumz-live-match';
     const topic = this.getTopic(room);
     if (this.mqttConnected && this.mqttClient && this.mqttClient.isConnected()) {
       try {
-        const message = new Paho.Message(JSON.stringify(state));
+        const wireState = { ...state, _senderId: this.clientId };
+        const message = new Paho.Message(JSON.stringify(wireState));
         message.destinationName = topic;
         message.qos = 1;
-        message.retained = true;
+        // Do NOT retain on default public room 'platnumz-live-match' to prevent global cross-session poisoning
+        message.retained = room !== 'platnumz-live-match';
         this.mqttClient.send(message);
         this.updateStatus();
       } catch (err) {
@@ -768,19 +819,12 @@ export class RealtimeSyncEngine {
       this.pendingWsState = payloadState;
     }
 
-    // 4. Cross-origin MQTT relay
+    // 4. Cross-origin MQTT relay (skipped in 'local' mode)
     this.sendMqtt(payloadState);
 
-    // 5. Express API HTTP POST (fires immediately for clicks & already-debounced edits)
+    // 5. Express API HTTP POST (always flush right away when published)
     this.pendingHttpState = { room, state: payloadState };
-    if (immediate) {
-      this.flushHttp(false);
-    } else {
-      if (this.httpTimer) clearTimeout(this.httpTimer);
-      this.httpTimer = setTimeout(() => {
-        this.flushHttp(false);
-      }, 100);
-    }
+    this.flushHttp(false);
 
     // 6. Cloud Firestore Persistence (only when authenticated)
     if (db && auth.currentUser) {
@@ -790,15 +834,7 @@ export class RealtimeSyncEngine {
         channel: cleanChannel,
         data: cleanPayload
       };
-
-      if (immediate) {
-        this.flushFirestore();
-      } else {
-        if (this.firestoreTimer) clearTimeout(this.firestoreTimer);
-        this.firestoreTimer = setTimeout(() => {
-          this.flushFirestore();
-        }, 100);
-      }
+      this.flushFirestore();
     }
 
     // Recompute aggregated transport status (do not get stuck on 'syncing')

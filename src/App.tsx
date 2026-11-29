@@ -52,7 +52,7 @@ import {
 import { usePWAInstall } from './usePWAInstall';
 import { WORLD_COUNTRIES, Country, getCountryCode, getFlagEmoji } from './countries';
 import { FlagBadge } from './FlagBadge';
-import { RealtimeSyncEngine } from './realtimeSync';
+import { RealtimeSyncEngine, SyncMode } from './realtimeSync';
 import { useAuth, ADMIN_EMAIL, UserProfile } from './AuthContext';
 
 export interface ScoreState {
@@ -190,6 +190,13 @@ export default function App() {
   const [flagSearch, setFlagSearch] = useState('');
   const [selectedRegion, setSelectedRegion] = useState<string>('All');
   const [syncStatus, setSyncStatus] = useState<'connected' | 'syncing' | 'offline'>('connected');
+  const [syncMode, setSyncMode] = useState<SyncMode>(() => {
+    try {
+      const saved = localStorage.getItem('platnumz-sync-mode');
+      if (saved === 'auto' || saved === 'local' || saved === 'cloud') return saved;
+    } catch (e) {}
+    return 'auto';
+  });
 
   // Quick flag picker modal for cards
   const [targetPlayerForFlag, setTargetPlayerForFlag] = useState<1 | 2 | null>(null);
@@ -422,7 +429,8 @@ export default function App() {
       },
       onSyncError: (msg) => {
         showToast(msg);
-      }
+      },
+      initialSyncMode: syncMode
     });
 
     syncEngineRef.current = engine;
@@ -496,14 +504,15 @@ export default function App() {
       }
     };
 
-    if (immediate) {
+    const debounceMs = syncMode === 'cloud' ? 0 : 180;
+    if (immediate || debounceMs === 0) {
       if (syncDebounceTimerRef.current) {
         clearTimeout(syncDebounceTimerRef.current);
         syncDebounceTimerRef.current = null;
       }
       executeSync(wirePayload, true);
     } else {
-      // Debounce network writes for typing/erasing (200ms) while localStorage is already saved synchronously
+      // Debounce network writes for typing/erasing (180ms) while localStorage is already saved synchronously
       if (syncDebounceTimerRef.current) {
         clearTimeout(syncDebounceTimerRef.current);
       }
@@ -512,9 +521,9 @@ export default function App() {
         if (pendingSyncStateRef.current) {
           executeSync(pendingSyncStateRef.current, true);
         }
-      }, 200);
+      }, debounceMs);
     }
-  }, [getNextTs]);
+  }, [getNextTs, syncMode]);
 
   // When user logs in with their personalized profile, adopt their personal channel ONLY if currently on generic default room
   // Never overwrite user-edited brand/venue on refresh when already in their personal channel
@@ -639,19 +648,11 @@ export default function App() {
         if (!isForceReset) {
           // Never overwrite real local match with default baseline server state (<= 1)
           if (localTime > 1 && serverTime <= 1) {
-            fetch(`/api/sync/${encodeURIComponent(currentRoom)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(prev)
-            }).catch(() => {});
+            queueMicrotask(() => syncEngineRef.current?.reconcileStaleRemote(prev));
             return prev;
           }
           if (localTime > serverTime && localTime > 1) {
-            fetch(`/api/sync/${encodeURIComponent(currentRoom)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(prev)
-            }).catch(() => {});
+            queueMicrotask(() => syncEngineRef.current?.reconcileStaleRemote(prev));
             return prev;
           }
         }
@@ -2626,19 +2627,49 @@ Generated on: ${new Date().toLocaleString()}`;
                 </div>
               </div>
 
-              {/* Reset to Factory Defaults Footer (Centralized) */}
-              <div className="pt-2.5 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between text-center gap-2">
+              {/* Sync Mode & Reset Footer */}
+              <div className="pt-2.5 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between text-center gap-2.5">
                 <span className="text-xs text-slate-400">
                   Entered details stay saved even when refreshing the browser or restarting the computer.
                 </span>
-                <button
-                  type="button"
-                  onClick={resetToDefaults}
-                  className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition"
-                  title="Restore clean match template (PLAYER 1 vs PLAYER 2, 0 - 0, Race to 5)"
-                >
-                  Restore Sample Defaults
-                </button>
+                <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
+                  <label className="flex items-center gap-1.5 text-xs text-slate-300 font-semibold">
+                    <span>Sync Mode:</span>
+                    <select
+                      className="min-h-[38px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-2.5 py-1.5 text-white text-xs font-semibold outline-none focus:border-amber-400 cursor-pointer transition"
+                      value={syncMode}
+                      onChange={(e) => {
+                        const mode = (e.target.value === 'local' || e.target.value === 'cloud' ? e.target.value : 'auto') as SyncMode;
+                        setSyncMode(mode);
+                        try {
+                          localStorage.setItem('platnumz-sync-mode', mode);
+                        } catch (err) {}
+                        if (syncEngineRef.current) {
+                          syncEngineRef.current.setSyncMode(mode);
+                          syncEngineRef.current.reconnectNow();
+                        }
+                        const labels: Record<SyncMode, string> = {
+                          auto: 'Auto Hybrid (Recommended)',
+                          local: 'Local / OBS Direct',
+                          cloud: 'Cloud Multi-Device (0ms)'
+                        };
+                        showToast(`Sync Mode: ${labels[mode]}`);
+                      }}
+                    >
+                      <option value="auto">Auto Hybrid (Best · Recommended)</option>
+                      <option value="local">Local / OBS Direct (Same PC & Wi-Fi)</option>
+                      <option value="cloud">Cloud Multi-Device (0ms Mobile ↔ OBS)</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={resetToDefaults}
+                    className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition"
+                    title="Restore clean match template (PLAYER 1 vs PLAYER 2, 0 - 0, Race to 5)"
+                  >
+                    Restore Sample Defaults
+                  </button>
+                </div>
               </div>
             </div>
           </div>
