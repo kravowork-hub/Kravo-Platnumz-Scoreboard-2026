@@ -74,6 +74,9 @@ service cloud.firestore {
              (!('nameBold2' in data) || data.nameBold2 is bool) &&
              (!('showPot' in data) || data.showPot is bool) &&
              (!('activeShooter' in data) || (data.activeShooter is number && data.activeShooter >= 0 && data.activeShooter <= 2)) &&
+             (!('timeoutPlayer' in data) || (data.timeoutPlayer is number && data.timeoutPlayer >= 0 && data.timeoutPlayer <= 3)) &&
+             (!('timeoutStartedAt' in data) || (data.timeoutStartedAt is number && data.timeoutStartedAt >= 0)) &&
+             (!('timeoutDurationSec' in data) || (data.timeoutDurationSec is number && data.timeoutDurationSec >= 0 && data.timeoutDurationSec <= 7200)) &&
              data.updatedAt is number;
     }
 

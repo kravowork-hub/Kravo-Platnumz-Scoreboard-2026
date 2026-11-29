@@ -159,6 +159,9 @@ async function startServer() {
       room: 'platnumz-live-match',
       overlayPosition: 'bottom',
       activeShooter: 0,
+      timeoutPlayer: 0,
+      timeoutStartedAt: 0,
+      timeoutDurationSec: 300,
       updatedAt: 1
     });
   }

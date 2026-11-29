@@ -47,7 +47,9 @@ import {
   UserX,
   UserCheck,
   AlertTriangle,
-  Zap
+  Zap,
+  Clock,
+  Play
 } from 'lucide-react';
 import { usePWAInstall } from './usePWAInstall';
 import { WORLD_COUNTRIES, Country, getCountryCode, getFlagEmoji } from './countries';
@@ -82,6 +84,9 @@ export interface ScoreState {
   room: string;
   overlayPosition?: 'bottom' | 'top';
   activeShooter?: 0 | 1 | 2;
+  timeoutPlayer?: 0 | 1 | 2 | 3;
+  timeoutStartedAt?: number;
+  timeoutDurationSec?: number;
   updatedAt: number;
   forceReset?: boolean;
 }
@@ -146,6 +151,9 @@ export default function App() {
             room: 'platnumz-live-match',
             overlayPosition: 'bottom',
             activeShooter: 0,
+            timeoutPlayer: 0,
+            timeoutStartedAt: 0,
+            timeoutDurationSec: 300,
             nameBold1: true,
             nameBold2: true,
             ...parsed,
@@ -181,10 +189,14 @@ export default function App() {
       room: 'platnumz-live-match',
       overlayPosition: 'bottom',
       activeShooter: 0,
+      timeoutPlayer: 0,
+      timeoutStartedAt: 0,
+      timeoutDurationSec: 300,
       updatedAt: 1
     };
   });
 
+  const [timeoutNowMs, setTimeoutNowMs] = useState<number>(() => Date.now());
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [flagSearch, setFlagSearch] = useState('');
@@ -325,6 +337,16 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  // Local 1-second tick while a timeout is active (zero network writes needed)
+  useEffect(() => {
+    if (!(state.timeoutPlayer && state.timeoutPlayer > 0)) return;
+    setTimeoutNowMs(Date.now());
+    const id = setInterval(() => {
+      setTimeoutNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(id);
+  }, [state.timeoutPlayer, state.timeoutStartedAt]);
 
   // Web Audio Synthesizer
   const getAudioContext = useCallback(() => {
@@ -797,6 +819,9 @@ export default function App() {
       } else if (k === '0') {
         e.preventDefault();
         setActiveShooter(0);
+      } else if (k === 'T') {
+        e.preventDefault();
+        setTimeoutState((latestStateRef.current.timeoutPlayer || 0) > 0 ? 0 : 3);
       }
     };
 
@@ -849,6 +874,58 @@ export default function App() {
       const rawName = nextShooter === 1 ? (prev.name1 || 'PLAYER 1') : (prev.name2 || 'PLAYER 2');
       showToast(`${stripNameBoldMarkers(rawName)} marked ON TABLE`);
     }
+  };
+
+  const setTimeoutState = (target: 0 | 1 | 2 | 3, durationOverride?: number) => {
+    const prev = latestStateRef.current;
+    const current = prev.timeoutPlayer || 0;
+    const nextTimeout: 0 | 1 | 2 | 3 = target !== 0 && current === target ? 0 : target;
+    const durationSec = durationOverride !== undefined
+      ? durationOverride
+      : (prev.timeoutDurationSec !== undefined ? prev.timeoutDurationSec : 300);
+    const nowMs = Date.now();
+    setTimeoutNowMs(nowMs);
+    const updated: ScoreState = {
+      ...prev,
+      timeoutPlayer: nextTimeout,
+      timeoutStartedAt: nextTimeout > 0 ? nowMs : 0,
+      timeoutDurationSec: durationSec,
+      updatedAt: getNextTs(prev.updatedAt)
+    };
+    syncState(updated, true);
+    if (nextTimeout === 0) {
+      showToast('Timeout ended — Match resumed');
+    } else if (nextTimeout === 3) {
+      showToast('Players are on a timeout');
+    } else {
+      const rawName = nextTimeout === 1 ? (prev.name1 || 'PLAYER 1') : (prev.name2 || 'PLAYER 2');
+      showToast(`${stripNameBoldMarkers(rawName)} is on a timeout`);
+    }
+  };
+
+  const updateTimeoutDuration = (seconds: number) => {
+    const prev = latestStateRef.current;
+    const nowMs = Date.now();
+    setTimeoutNowMs(nowMs);
+    const updated: ScoreState = {
+      ...prev,
+      timeoutDurationSec: seconds,
+      timeoutStartedAt: (prev.timeoutPlayer || 0) > 0 ? nowMs : 0,
+      updatedAt: getNextTs(prev.updatedAt)
+    };
+    syncState(updated, true);
+    showToast(seconds === 0 ? 'Timeout mode: Untimed' : `Timeout timer set to ${Math.round(seconds / 60)} min`);
+  };
+
+  const formatTimeoutDisplay = () => {
+    const started = Number(state.timeoutStartedAt) || 0;
+    const duration = state.timeoutDurationSec !== undefined ? Number(state.timeoutDurationSec) : 300;
+    if (!started) return duration > 0 ? `${String(Math.floor(duration / 60)).padStart(2, '0')}:00` : '00:00';
+    const elapsedSec = Math.max(0, Math.floor((timeoutNowMs - started) / 1000));
+    const displaySec = duration > 0 ? Math.max(0, duration - elapsedSec) : elapsedSec;
+    const mins = Math.floor(displaySec / 60);
+    const secs = displaySec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
   const applyNameBoldMode = (player: 1 | 2, mode: 'all' | 'normal' | 'first' | 'last' | 'selection') => {
@@ -938,6 +1015,8 @@ export default function App() {
     const prev = latestStateRef.current;
     const nextShooter: 0 | 1 | 2 =
       prev.activeShooter === 1 ? 2 : prev.activeShooter === 2 ? 1 : 0;
+    const nextTimeout: 0 | 1 | 2 | 3 =
+      prev.timeoutPlayer === 1 ? 2 : prev.timeoutPlayer === 2 ? 1 : (prev.timeoutPlayer || 0);
     const updated: ScoreState = {
       ...prev,
       name1: prev.name2,
@@ -957,6 +1036,7 @@ export default function App() {
       appleGreen1: prev.appleGreen2 || 0,
       appleGreen2: prev.appleGreen1 || 0,
       activeShooter: nextShooter,
+      timeoutPlayer: nextTimeout,
       updatedAt: getNextTs(prev.updatedAt)
     };
     syncState(updated, true);
@@ -976,6 +1056,8 @@ export default function App() {
       appleRed2: 0,
       appleGreen2: 0,
       activeShooter: 0 as const,
+      timeoutPlayer: 0 as const,
+      timeoutStartedAt: 0,
       updatedAt: getNextTs(prev.updatedAt),
       forceReset: true
     };
@@ -1022,6 +1104,9 @@ export default function App() {
       room: prev.room || 'platnumz-live-match',
       overlayPosition: 'bottom',
       activeShooter: 0,
+      timeoutPlayer: 0,
+      timeoutStartedAt: 0,
+      timeoutDurationSec: 300,
       updatedAt: getNextTs(prev.updatedAt),
       forceReset: true
     };
@@ -1895,6 +1980,41 @@ Generated on: ${new Date().toLocaleString()}`;
           </div>
         )}
 
+        {/* ACTIVE TIMEOUT ALERT BANNER */}
+        {(state.timeoutPlayer || 0) > 0 && (
+          <div className="bg-gradient-to-r from-orange-950/90 via-red-950/85 to-orange-950/90 border border-orange-400/70 rounded-xl p-3 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 text-left w-full sm:w-auto">
+              <div className="w-9 h-9 rounded-lg bg-orange-500/20 border border-orange-400/50 flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5 text-orange-300" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-black uppercase tracking-wider text-orange-200">
+                    {state.timeoutPlayer === 3
+                      ? 'PLAYERS ON TIMEOUT'
+                      : state.timeoutPlayer === 1
+                        ? `${stripNameBoldMarkers(state.name1 || 'PLAYER 1')} ON TIMEOUT`
+                        : `${stripNameBoldMarkers(state.name2 || 'PLAYER 2')} ON TIMEOUT`}
+                  </span>
+                  <span className="font-mono tabular-nums text-sm font-black text-white bg-slate-950/80 border border-orange-400/40 px-2 py-0.5 rounded-md">
+                    {formatTimeoutDisplay()}
+                  </span>
+                </div>
+                <p className="text-[11px] text-orange-200/80 mt-0.5">
+                  Broadcast overlay is displaying the active timeout notice.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTimeoutState(0)}
+              className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-4 py-1.5 rounded-lg bg-orange-400 hover:bg-orange-300 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow transition active:scale-95 shrink-0"
+            >
+              <Play className="w-3.5 h-3.5 fill-slate-950" /> Resume Match
+            </button>
+          </div>
+        )}
+
         {/* TAB 1: SCORE CONTROLLER */}
         {activeTab === 'controller' && (
           <div className="space-y-3.5">
@@ -1925,12 +2045,31 @@ Generated on: ${new Date().toLocaleString()}`;
                         ON TABLE
                       </span>
                     )}
+                    {(state.timeoutPlayer === 1 || state.timeoutPlayer === 3) && (
+                      <span className="inline-flex items-center gap-1 bg-orange-500 text-slate-950 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md shadow-md">
+                        <Clock className="w-3 h-3" />
+                        ON TIMEOUT · <span className="font-mono tabular-nums">{formatTimeoutDisplay()}</span>
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setTimeoutState(1)}
+                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
+                        state.timeoutPlayer === 1 || state.timeoutPlayer === 3
+                          ? 'bg-orange-500/25 hover:bg-orange-500/35 text-orange-200 border-orange-400/70'
+                          : 'bg-slate-900/80 hover:bg-orange-500/20 text-slate-300 hover:text-orange-300 border-slate-700 hover:border-orange-400/50'
+                      }`}
+                      title={state.timeoutPlayer === 1 ? 'End Player 1 Timeout' : 'Put Player 1 on Timeout'}
+                    >
+                      <Clock className="w-3 h-3 sm:w-2.5 sm:h-2.5 text-orange-400" />
+                      {state.timeoutPlayer === 1 ? 'End Timeout' : 'Timeout'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setActiveShooter(1)}
-                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border ${
+                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
                         state.activeShooter === 1
                           ? 'bg-amber-400/20 hover:bg-red-500/25 text-amber-200 hover:text-red-200 border-amber-400/60 hover:border-red-400/60'
                           : 'bg-slate-900/80 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 border-slate-700 hover:border-amber-400/50'
@@ -1949,7 +2088,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     </button>
                     <button
                       onClick={() => setTargetPlayerForFlag(1)}
-                      className="min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] text-amber-300 hover:text-white bg-blue-900/60 hover:bg-blue-800 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md border border-blue-400/30 font-bold transition flex items-center gap-1"
+                      className="min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] text-amber-300 hover:text-white bg-blue-900/60 hover:bg-blue-800 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md border border-blue-400/30 font-bold transition flex items-center gap-1 whitespace-nowrap"
                     >
                       Change Flag <Globe className="w-3 h-3 sm:w-2.5 sm:h-2.5" />
                     </button>
@@ -2186,12 +2325,31 @@ Generated on: ${new Date().toLocaleString()}`;
                         ON TABLE
                       </span>
                     )}
+                    {(state.timeoutPlayer === 2 || state.timeoutPlayer === 3) && (
+                      <span className="inline-flex items-center gap-1 bg-orange-500 text-slate-950 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md shadow-md">
+                        <Clock className="w-3 h-3" />
+                        ON TIMEOUT · <span className="font-mono tabular-nums">{formatTimeoutDisplay()}</span>
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setTimeoutState(2)}
+                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
+                        state.timeoutPlayer === 2 || state.timeoutPlayer === 3
+                          ? 'bg-orange-500/25 hover:bg-orange-500/35 text-orange-200 border-orange-400/70'
+                          : 'bg-slate-900/80 hover:bg-orange-500/20 text-slate-300 hover:text-orange-300 border-slate-700 hover:border-orange-400/50'
+                      }`}
+                      title={state.timeoutPlayer === 2 ? 'End Player 2 Timeout' : 'Put Player 2 on Timeout'}
+                    >
+                      <Clock className="w-3 h-3 sm:w-2.5 sm:h-2.5 text-orange-400" />
+                      {state.timeoutPlayer === 2 ? 'End Timeout' : 'Timeout'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setActiveShooter(2)}
-                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border ${
+                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
                         state.activeShooter === 2
                           ? 'bg-amber-400/20 hover:bg-red-500/25 text-amber-200 hover:text-red-200 border-amber-400/60 hover:border-red-400/60'
                           : 'bg-slate-900/80 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 border-slate-700 hover:border-amber-400/50'
@@ -2210,7 +2368,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     </button>
                     <button
                       onClick={() => setTargetPlayerForFlag(2)}
-                      className="min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] text-amber-300 hover:text-white bg-blue-900/60 hover:bg-blue-800 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md border border-blue-400/30 font-bold transition flex items-center gap-1"
+                      className="min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] text-amber-300 hover:text-white bg-blue-900/60 hover:bg-blue-800 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md border border-blue-400/30 font-bold transition flex items-center gap-1 whitespace-nowrap"
                     >
                       Change Flag <Globe className="w-3 h-3 sm:w-2.5 sm:h-2.5" />
                     </button>
@@ -2466,6 +2624,73 @@ Generated on: ${new Date().toLocaleString()}`;
                 >
                   P2 <kbd className="hidden sm:inline text-[9px] opacity-70 font-mono">2</kbd>
                 </button>
+              </div>
+
+              {/* Timeout Segmented Control with Duration Preset */}
+              <div className="inline-flex flex-wrap items-center bg-slate-900 border border-slate-700/80 rounded-lg p-0.5 gap-0.5 shadow-sm max-w-full">
+                <span className="text-[10px] font-black uppercase tracking-wider text-orange-300 px-2 flex items-center gap-1 whitespace-nowrap">
+                  <Clock className="w-3 h-3 text-orange-400" /> Timeout:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTimeoutState(1)}
+                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-black transition whitespace-nowrap ${
+                    state.timeoutPlayer === 1
+                      ? 'bg-orange-400 text-slate-950 shadow'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                  title="Put Player 1 on timeout"
+                >
+                  P1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimeoutState(3)}
+                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-black transition flex items-center gap-1 whitespace-nowrap ${
+                    state.timeoutPlayer === 3
+                      ? 'bg-orange-400 text-slate-950 shadow'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                  title="Mark both players on timeout (Hotkey T)"
+                >
+                  Both <kbd className="hidden sm:inline text-[9px] opacity-70 font-mono">T</kbd>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimeoutState(2)}
+                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-black transition whitespace-nowrap ${
+                    state.timeoutPlayer === 2
+                      ? 'bg-orange-400 text-slate-950 shadow'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                  title="Put Player 2 on timeout"
+                >
+                  P2
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimeoutState(0)}
+                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-bold transition whitespace-nowrap ${
+                    (state.timeoutPlayer || 0) === 0
+                      ? 'bg-slate-700 text-white shadow'
+                      : 'text-slate-400 hover:bg-slate-800 hover:text-orange-200'
+                  }`}
+                  title="End timeout"
+                >
+                  Off
+                </button>
+                <select
+                  aria-label="Timeout Duration"
+                  value={state.timeoutDurationSec !== undefined ? state.timeoutDurationSec : 300}
+                  onChange={(e) => updateTimeoutDuration(parseInt(e.target.value, 10) || 0)}
+                  className="min-h-[34px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-md px-2 py-1 text-[11px] font-bold text-orange-200 outline-none focus:border-orange-400 cursor-pointer ml-0.5"
+                >
+                  <option value={60}>1 min</option>
+                  <option value={180}>3 min</option>
+                  <option value={300}>5 min</option>
+                  <option value={600}>10 min</option>
+                  <option value={0}>Untimed</option>
+                </select>
               </div>
 
               <button

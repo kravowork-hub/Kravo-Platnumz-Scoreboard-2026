@@ -700,6 +700,9 @@ export class RealtimeSyncEngine {
       room: trimStr(state.room || cleanChannel, 80),
       overlayPosition: state.overlayPosition === 'top' ? 'top' : 'bottom',
       activeShooter: clampInt(state.activeShooter, 0, 2, 0),
+      timeoutPlayer: clampInt(state.timeoutPlayer, 0, 3, 0),
+      timeoutStartedAt: clampInt(state.timeoutStartedAt, 0, Number.MAX_SAFE_INTEGER, 0),
+      timeoutDurationSec: clampInt(state.timeoutDurationSec, 0, 7200, 300),
       updatedAt: Number(state.updatedAt) > 1 ? Number(state.updatedAt) : Date.now()
     };
 

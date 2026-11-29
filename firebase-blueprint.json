@@ -56,6 +56,9 @@
         "room": { "type": "string", "maxLength": 80 },
         "overlayPosition": { "type": "string", "maxLength": 20 },
         "activeShooter": { "type": "number", "description": "Active shooter indicator (0 = off, 1 = Player 1, 2 = Player 2)" },
+        "timeoutPlayer": { "type": "number", "description": "Active timeout indicator (0 = none, 1 = Player 1, 2 = Player 2, 3 = Both players)" },
+        "timeoutStartedAt": { "type": "number", "description": "Epoch timestamp in ms when timeout started (0 = inactive)" },
+        "timeoutDurationSec": { "type": "number", "description": "Configured timeout duration in seconds (0 = untimed)" },
         "updatedAt": { "type": "number" }
       },
       "required": ["ownerUid", "channelSlug", "name1", "name2", "score1", "score2", "raceTo", "updatedAt"]
