@@ -386,9 +386,11 @@ export default function App() {
           if (!isForceReset) {
             // Never overwrite an active match with default baseline placeholder (<= 1)
             if (localTime > 1 && remoteTime <= 1) {
+              queueMicrotask(() => engine.reconcileStaleRemote(prev));
               return prev;
             }
             if (localTime > remoteTime && localTime > 1) {
+              queueMicrotask(() => engine.reconcileStaleRemote(prev));
               return prev;
             }
           }
@@ -451,46 +453,42 @@ export default function App() {
     return Math.max(Date.now(), (Number(base) || 0) + 1);
   }, []);
 
-  // REAL-TIME MULTI-CHANNEL SYNC (Immediate for score buttons, debounced for text typing)
+  // REAL-TIME MULTI-CHANNEL SYNC (Immediate localStorage + Immediate for score buttons, debounced network for typing)
   const syncState = useCallback((newState: ScoreState, immediate: boolean = true) => {
     const cleanTarget: ScoreState = { ...newState };
     const isForceReset = cleanTarget.forceReset === true;
     delete cleanTarget.forceReset;
 
-    const nextTime =
-      cleanTarget.updatedAt && cleanTarget.updatedAt > 1
-        ? cleanTarget.updatedAt
-        : getNextTs(latestStateRef.current.updatedAt);
+    // Always advance monotonically past both local updatedAt and any remote lastSeenTime
+    const minBase = Math.max(Number(cleanTarget.updatedAt) || 0, Number(latestStateRef.current.updatedAt) || 0);
+    const nextTime = getNextTs(minBase);
 
     const localSnapshot: ScoreState = { ...cleanTarget, updatedAt: nextTime };
     const wirePayload: ScoreState = isForceReset
       ? { ...localSnapshot, forceReset: true }
       : localSnapshot;
 
-    // 1. ALWAYS update local React state immediately so text inputs & UI never stutter or lag
+    // 1. ALWAYS update local React state AND localStorage/sessionStorage synchronously so refresh never loses edits
     latestStateRef.current = localSnapshot;
     setState(localSnapshot);
     pendingSyncStateRef.current = wirePayload;
+
+    try {
+      const serialized = JSON.stringify(localSnapshot);
+      localStorage.setItem('platnumz-scoreboard-state', serialized);
+      if (localSnapshot.room) {
+        localStorage.setItem(`platnumz_state_${localSnapshot.room}`, serialized);
+      }
+      sessionStorage.setItem('platnumz-scoreboard-state', serialized);
+      if (localSnapshot.room) {
+        sessionStorage.setItem(`platnumz_state_${localSnapshot.room}`, serialized);
+      }
+    } catch (e) {}
 
     const executeSync = (targetState: ScoreState, isImmediate: boolean) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setSyncStatus('offline');
       }
-
-      // Permanent LocalStorage with multi-key backup (strip transient forceReset)
-      const persistedState = { ...targetState };
-      delete persistedState.forceReset;
-      try {
-        const serialized = JSON.stringify(persistedState);
-        localStorage.setItem('platnumz-scoreboard-state', serialized);
-        if (persistedState.room) {
-          localStorage.setItem(`platnumz_state_${persistedState.room}`, serialized);
-        }
-        sessionStorage.setItem('platnumz-scoreboard-state', serialized);
-        if (persistedState.room) {
-          sessionStorage.setItem(`platnumz_state_${persistedState.room}`, serialized);
-        }
-      } catch (e) {}
 
       // Publish via Realtime Engine (WS + Firestore + MQTT + BroadcastChannel + LocalStorage + API)
       if (syncEngineRef.current) {
@@ -505,55 +503,82 @@ export default function App() {
       }
       executeSync(wirePayload, true);
     } else {
-      // Debounce network & disk writes for typing/erasing (300ms)
+      // Debounce network writes for typing/erasing (200ms) while localStorage is already saved synchronously
       if (syncDebounceTimerRef.current) {
         clearTimeout(syncDebounceTimerRef.current);
       }
       syncDebounceTimerRef.current = setTimeout(() => {
         syncDebounceTimerRef.current = null;
         if (pendingSyncStateRef.current) {
-          executeSync(pendingSyncStateRef.current, false);
+          executeSync(pendingSyncStateRef.current, true);
         }
-      }, 300);
+      }, 200);
     }
   }, [getNextTs]);
 
-  // When user logs in with their personalized profile, adopt their personal channel and branding
-  // WITHOUT overwriting live cloud match state if this device only holds blank baseline defaults (updatedAt <= 1)
+  // When user logs in with their personalized profile, adopt their personal channel ONLY if currently on generic default room
+  // Never overwrite user-edited brand/venue on refresh when already in their personal channel
   useEffect(() => {
     if (!userProfile) return;
     const prev = latestStateRef.current;
-    const shouldAdoptChannel = !prev.room || prev.room === 'platnumz-live-match' || prev.room === userProfile.channelSlug;
-    const updatedRoom = shouldAdoptChannel ? userProfile.channelSlug : prev.room;
-    const updatedBrand = userProfile.brandName || prev.brand;
-    const updatedVenue = prev.venue === 'HARARE, ZIMBABWE' && userProfile.defaultVenue ? userProfile.defaultVenue : prev.venue;
+    const isOnDefaultRoom = !prev.room || prev.room === 'platnumz-live-match';
+    if (!isOnDefaultRoom) return;
 
-    if (updatedRoom !== prev.room || updatedBrand !== prev.brand || updatedVenue !== prev.venue) {
-      if (Number(prev.updatedAt) > 1) {
-        const merged: ScoreState = {
-          ...prev,
-          room: updatedRoom,
-          brand: updatedBrand,
-          venue: updatedVenue,
-          updatedAt: getNextTs(prev.updatedAt)
-        };
-        syncState(merged, true);
-      } else {
-        // Fresh device on baseline defaults: switch room locally so sync engine/SSE/Firestore pull live match!
-        const nextLocal: ScoreState = {
-          ...prev,
-          room: updatedRoom,
-          brand: updatedBrand,
-          venue: updatedVenue,
-          updatedAt: 1
-        };
-        latestStateRef.current = nextLocal;
-        setState(nextLocal);
-      }
+    const updatedRoom = userProfile.channelSlug;
+    if (!updatedRoom || updatedRoom === prev.room) return;
+
+    if (Number(prev.updatedAt) > 1) {
+      const updatedBrand =
+        (!prev.brand || prev.brand === 'KRAVO PLATNUMZ OFFICIAL') && userProfile.brandName
+          ? userProfile.brandName
+          : prev.brand;
+      const updatedVenue =
+        prev.venue === 'HARARE, ZIMBABWE' && userProfile.defaultVenue
+          ? userProfile.defaultVenue
+          : prev.venue;
+      const merged: ScoreState = {
+        ...prev,
+        room: updatedRoom,
+        brand: updatedBrand,
+        venue: updatedVenue,
+        updatedAt: getNextTs(prev.updatedAt)
+      };
+      syncState(merged, true);
+    } else {
+      // Check if we already have cached state for this personal channel in localStorage
+      let cachedForRoom: Partial<ScoreState> | null = null;
+      try {
+        const raw = localStorage.getItem(`platnumz_state_${updatedRoom}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && Number(parsed.updatedAt) > 1) {
+            cachedForRoom = parsed;
+          }
+        }
+      } catch (e) {}
+
+      const nextLocal: ScoreState = cachedForRoom
+        ? {
+            ...prev,
+            ...cachedForRoom,
+            room: updatedRoom
+          }
+        : {
+            ...prev,
+            room: updatedRoom,
+            brand: userProfile.brandName || prev.brand,
+            venue: userProfile.defaultVenue || prev.venue,
+            updatedAt: 1
+          };
+      latestStateRef.current = nextLocal;
+      setState(nextLocal);
+      try {
+        localStorage.setItem('platnumz-scoreboard-state', JSON.stringify(nextLocal));
+      } catch (e) {}
     }
   }, [userProfile, getNextTs, syncState]);
 
-  const flushSync = useCallback(() => {
+  const flushSync = useCallback((useBeacon: boolean = false) => {
     if (syncDebounceTimerRef.current) {
       clearTimeout(syncDebounceTimerRef.current);
       syncDebounceTimerRef.current = null;
@@ -571,9 +596,32 @@ export default function App() {
       } catch (e) {}
       if (syncEngineRef.current) {
         syncEngineRef.current.publish(target, true);
+        if (useBeacon) {
+          syncEngineRef.current.flushPending(true);
+        }
       }
+    } else if (useBeacon && syncEngineRef.current) {
+      syncEngineRef.current.flushPending(true);
     }
   }, []);
+
+  // Flush any pending edits synchronously before page refresh / close / backgrounding
+  useEffect(() => {
+    const handleBeforeUnload = () => flushSync(true);
+    const handleVisibilityHide = () => {
+      if (document.visibilityState === 'hidden') {
+        flushSync(true);
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handleBeforeUnload);
+    document.addEventListener('visibilitychange', handleVisibilityHide);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleBeforeUnload);
+      document.removeEventListener('visibilitychange', handleVisibilityHide);
+    };
+  }, [flushSync]);
 
   // Listen to incoming real-time updates from Server SSE & API with resilient auto-reconnect
   useEffect(() => {
@@ -1914,10 +1962,11 @@ Generated on: ${new Date().toLocaleString()}`;
                     }`}
                     value={state.name1}
                     onChange={(e) => {
-                      const updated = { ...state, name1: e.target.value, updatedAt: Date.now() };
+                      const prev = latestStateRef.current;
+                      const updated = { ...prev, name1: e.target.value, updatedAt: getNextTs(prev.updatedAt) };
                       syncState(updated, false);
                     }}
-                    onBlur={flushSync}
+                    onBlur={() => flushSync(false)}
                     placeholder="PLAYER 1 NAME"
                   />
                 </div>
@@ -2174,10 +2223,11 @@ Generated on: ${new Date().toLocaleString()}`;
                     }`}
                     value={state.name2}
                     onChange={(e) => {
-                      const updated = { ...state, name2: e.target.value, updatedAt: Date.now() };
+                      const prev = latestStateRef.current;
+                      const updated = { ...prev, name2: e.target.value, updatedAt: getNextTs(prev.updatedAt) };
                       syncState(updated, false);
                     }}
-                    onBlur={flushSync}
+                    onBlur={() => flushSync(false)}
                     placeholder="PLAYER 2 NAME"
                   />
                 </div>
@@ -2455,10 +2505,11 @@ Generated on: ${new Date().toLocaleString()}`;
                     className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white text-base sm:text-sm font-medium outline-none focus:border-amber-400 transition"
                     value={state.venue}
                     onChange={(e) => {
-                      const updated = { ...state, venue: e.target.value, updatedAt: Date.now() };
+                      const prev = latestStateRef.current;
+                      const updated = { ...prev, venue: e.target.value, updatedAt: getNextTs(prev.updatedAt) };
                       syncState(updated, false);
                     }}
-                    onBlur={flushSync}
+                    onBlur={() => flushSync(false)}
                     placeholder="e.g. HARARE, ZIMBABWE"
                   />
                 </div>
@@ -2469,15 +2520,16 @@ Generated on: ${new Date().toLocaleString()}`;
                     className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white text-base sm:text-sm font-medium outline-none focus:border-amber-400 transition"
                     value={state.matchType || state.tournament || ''}
                     onChange={(e) => {
+                      const prev = latestStateRef.current;
                       const updated = {
-                        ...state,
+                        ...prev,
                         matchType: e.target.value,
                         tournament: e.target.value,
-                        updatedAt: Date.now()
+                        updatedAt: getNextTs(prev.updatedAt)
                       };
                       syncState(updated, false);
                     }}
-                    onBlur={flushSync}
+                    onBlur={() => flushSync(false)}
                     placeholder="e.g. Challenge Match, Money Match, Tournament"
                   />
                 </div>
@@ -2490,7 +2542,7 @@ Generated on: ${new Date().toLocaleString()}`;
                       onClick={() => {
                         const latest = latestStateRef.current;
                         const nextShowPot = latest.showPot === false;
-                        const updated: ScoreState = { ...latest, showPot: nextShowPot, updatedAt: Date.now() };
+                        const updated: ScoreState = { ...latest, showPot: nextShowPot, updatedAt: getNextTs(latest.updatedAt) };
                         syncState(updated, true);
                         showToast(nextShowPot ? 'Prize Pot shown on overlay' : 'Prize Pot removed for tournament');
                       }}
@@ -2513,10 +2565,11 @@ Generated on: ${new Date().toLocaleString()}`;
                       className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white text-base sm:text-sm font-medium outline-none focus:border-amber-400 transition"
                       value={state.pot}
                       onChange={(e) => {
-                        const updated = { ...state, pot: e.target.value, updatedAt: Date.now() };
+                        const prev = latestStateRef.current;
+                        const updated = { ...prev, pot: e.target.value, updatedAt: getNextTs(prev.updatedAt) };
                         syncState(updated, false);
                       }}
-                      onBlur={flushSync}
+                      onBlur={() => flushSync(false)}
                       placeholder="e.g. $500 (empty hides POT)"
                     />
                   )}
@@ -2531,11 +2584,12 @@ Generated on: ${new Date().toLocaleString()}`;
                     className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white font-mono font-bold text-base sm:text-sm outline-none focus:border-amber-400 transition"
                     value={state.raceTo}
                     onChange={(e) => {
+                      const prev = latestStateRef.current;
                       const val = Math.max(1, parseInt(e.target.value, 10) || 1);
-                      const updated = { ...state, raceTo: val, updatedAt: Date.now() };
+                      const updated = { ...prev, raceTo: val, updatedAt: getNextTs(prev.updatedAt) };
                       syncState(updated, false);
                     }}
-                    onBlur={flushSync}
+                    onBlur={() => flushSync(false)}
                   />
                 </div>
 
@@ -2545,10 +2599,11 @@ Generated on: ${new Date().toLocaleString()}`;
                     className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white text-base sm:text-sm font-medium outline-none focus:border-amber-400 transition"
                     value={state.brand}
                     onChange={(e) => {
-                      const updated = { ...state, brand: e.target.value, updatedAt: Date.now() };
+                      const prev = latestStateRef.current;
+                      const updated = { ...prev, brand: e.target.value, updatedAt: getNextTs(prev.updatedAt) };
                       syncState(updated, false);
                     }}
-                    onBlur={flushSync}
+                    onBlur={() => flushSync(false)}
                     placeholder="e.g. KRAVO PLATNUMZ OFFICIAL"
                   />
                 </div>
@@ -2559,9 +2614,10 @@ Generated on: ${new Date().toLocaleString()}`;
                     className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white text-base sm:text-sm font-medium outline-none focus:border-amber-400 cursor-pointer transition"
                     value={state.overlayPosition || 'bottom'}
                     onChange={(e) => {
+                      const prev = latestStateRef.current;
                       const pos = (e.target.value === 'top' ? 'top' : 'bottom') as 'bottom' | 'top';
-                      const updated = { ...state, overlayPosition: pos, updatedAt: Date.now() };
-                      syncState(updated);
+                      const updated = { ...prev, overlayPosition: pos, updatedAt: getNextTs(prev.updatedAt) };
+                      syncState(updated, true);
                     }}
                   >
                     <option value="bottom">Bottom (Standard Broadcast)</option>
@@ -2818,14 +2874,15 @@ Generated on: ${new Date().toLocaleString()}`;
                       type="button"
                       onClick={() => {
                         if (!userProfile) return;
+                        const prev = latestStateRef.current;
                         const updated = {
-                          ...state,
-                          brand: userProfile.brandName || state.brand,
-                          venue: userProfile.defaultVenue || state.venue,
-                          room: userProfile.channelSlug || state.room,
-                          updatedAt: Date.now()
+                          ...prev,
+                          brand: userProfile.brandName || prev.brand,
+                          venue: userProfile.defaultVenue || prev.venue,
+                          room: userProfile.channelSlug || prev.room,
+                          updatedAt: getNextTs(prev.updatedAt)
                         };
-                        syncState(updated);
+                        syncState(updated, true);
                         showToast('Applied your branding & channel to current match!');
                       }}
                       className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 text-white font-black text-xs shadow-md transition flex items-center gap-2 active:scale-95"
@@ -3261,8 +3318,9 @@ Generated on: ${new Date().toLocaleString()}`;
                   <div className="grid grid-cols-2 gap-1.5 w-full mt-auto">
                     <button
                       onClick={() => {
-                        const updated = { ...state, flag1: c.flag, updatedAt: Date.now() };
-                        syncState(updated);
+                        const prev = latestStateRef.current;
+                        const updated = { ...prev, flag1: c.flag, updatedAt: getNextTs(prev.updatedAt) };
+                        syncState(updated, true);
                         showToast(`P1 Flag set to ${c.name}`);
                       }}
                       className="min-h-[32px] sm:min-h-0 py-1.5 sm:py-1 rounded bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-[10px] font-bold text-slate-300 transition"
@@ -3272,8 +3330,9 @@ Generated on: ${new Date().toLocaleString()}`;
                     </button>
                     <button
                       onClick={() => {
-                        const updated = { ...state, flag2: c.flag, updatedAt: Date.now() };
-                        syncState(updated);
+                        const prev = latestStateRef.current;
+                        const updated = { ...prev, flag2: c.flag, updatedAt: getNextTs(prev.updatedAt) };
+                        syncState(updated, true);
                         showToast(`P2 Flag set to ${c.name}`);
                       }}
                       className="min-h-[32px] sm:min-h-0 py-1.5 sm:py-1 rounded bg-slate-800 hover:bg-amber-400 hover:text-slate-950 text-[10px] font-bold text-slate-300 transition"

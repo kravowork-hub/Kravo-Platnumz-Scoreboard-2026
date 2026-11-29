@@ -13,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 async function startServer() {
   const app = express();
   app.use(express.json());
+  app.use(express.text({ type: 'text/plain' }));
 
   // Comprehensive CORS headers for OBS Studio and external clients
   app.use((req, res, next) => {
@@ -177,7 +178,7 @@ async function startServer() {
       } catch (err) {
         console.error('Failed to write match-state.json:', err);
       }
-    }, 200);
+    }, 50);
   };
 
   const broadcastToRoom = (room: string, state: any, options?: { excludeWs?: WebSocket | null; forceReset?: boolean }) => {
@@ -278,7 +279,11 @@ async function startServer() {
   // Publish state update to a room
   app.post('/api/sync/:room', (req, res) => {
     const room = (req.params.room || 'platnumz-live-match').trim().slice(0, 80) || 'platnumz-live-match';
-    const result = applyRoomUpdate(room, req.body);
+    let body = req.body;
+    if (typeof body === 'string') {
+      try { body = JSON.parse(body); } catch (e) { body = null; }
+    }
+    const result = applyRoomUpdate(room, body);
     res.json({ success: true, state: result.state });
   });
 

@@ -92,6 +92,17 @@ export class RealtimeSyncEngine {
     } catch (e) {}
 
     if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('platnumz-scoreboard-state');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const t = Number(parsed?.updatedAt) || 0;
+          if (t > this.lastSeenTime) {
+            this.lastSeenTime = t;
+          }
+        }
+      } catch (e) {}
+
       window.addEventListener('storage', this.handleStorageEvent);
       window.addEventListener('online', this.handleNetworkRestore);
       window.addEventListener('offline', this.handleNetworkOffline);
@@ -657,7 +668,7 @@ export class RealtimeSyncEngine {
     } catch (e) {}
   }
 
-  public flushHttp() {
+  public flushHttp(useBeacon: boolean = false) {
     if (this.httpTimer) {
       clearTimeout(this.httpTimer);
       this.httpTimer = null;
@@ -665,10 +676,23 @@ export class RealtimeSyncEngine {
     if (!this.pendingHttpState) return;
     const { room, state } = this.pendingHttpState;
     this.pendingHttpState = null;
-    fetch(`/api/sync/${encodeURIComponent(room)}`, {
+    const url = `/api/sync/${encodeURIComponent(room)}`;
+    const bodyStr = JSON.stringify(state);
+
+    if (useBeacon && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      try {
+        const blob = new Blob([bodyStr], { type: 'application/json' });
+        if (navigator.sendBeacon(url, blob)) {
+          return;
+        }
+      } catch (e) {}
+    }
+
+    fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(state)
+      body: bodyStr,
+      keepalive: true
     })
       .then((res) => {
         if (res.ok) {
@@ -678,6 +702,34 @@ export class RealtimeSyncEngine {
       .catch(() => {
         this.updateStatus();
       });
+  }
+
+  public flushPending(useBeacon: boolean = false) {
+    if (this.destroyed) return;
+    this.flushHttp(useBeacon);
+    this.flushFirestore();
+    if (this.pendingWsState && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      const pending = this.pendingWsState;
+      this.pendingWsState = null;
+      try {
+        this.ws.send(
+          JSON.stringify({
+            type: 'state',
+            room: pending.room || this.currentRoom || 'platnumz-live-match',
+            state: pending
+          })
+        );
+      } catch (e) {}
+    }
+  }
+
+  private lastReconciledTs = 0;
+
+  public reconcileStaleRemote(localState: ScoreState) {
+    const localTs = Number(localState?.updatedAt) || 0;
+    if (localTs <= 1 || localTs === this.lastReconciledTs) return;
+    this.lastReconciledTs = localTs;
+    this.publish(localState, true);
   }
 
   public publish(state: ScoreState, immediate: boolean = true) {
@@ -719,15 +771,15 @@ export class RealtimeSyncEngine {
     // 4. Cross-origin MQTT relay
     this.sendMqtt(payloadState);
 
-    // 5. Express API HTTP POST (fires immediately for clicks, debounced for typing)
+    // 5. Express API HTTP POST (fires immediately for clicks & already-debounced edits)
     this.pendingHttpState = { room, state: payloadState };
     if (immediate) {
-      this.flushHttp();
+      this.flushHttp(false);
     } else {
       if (this.httpTimer) clearTimeout(this.httpTimer);
       this.httpTimer = setTimeout(() => {
-        this.flushHttp();
-      }, 300);
+        this.flushHttp(false);
+      }, 100);
     }
 
     // 6. Cloud Firestore Persistence (only when authenticated)
@@ -745,7 +797,7 @@ export class RealtimeSyncEngine {
         if (this.firestoreTimer) clearTimeout(this.firestoreTimer);
         this.firestoreTimer = setTimeout(() => {
           this.flushFirestore();
-        }, 300);
+        }, 100);
       }
     }
 

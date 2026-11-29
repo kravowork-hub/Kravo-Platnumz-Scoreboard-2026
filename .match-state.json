@@ -57,15 +57,5 @@
       "seconds": 30,
       "running": false
     }
-  },
-  "verify-sync-1795965238553": {
-    "name1": "ALICE",
-    "name2": "BOB",
-    "score1": 4,
-    "score2": 2,
-    "raceTo": 7,
-    "activeShooter": 1,
-    "updatedAt": 1795965238663,
-    "room": "verify-sync-1795965238553"
   }
 }

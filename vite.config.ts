@@ -144,8 +144,8 @@ export default defineConfig(() => {
               }
             },
             {
-              // Do NOT cache live synchronization endpoints
-              urlPattern: /\/api\/sync\/.*/i,
+              // Do NOT cache any live synchronization or config API endpoints
+              urlPattern: /\/api\/.*/i,
               handler: 'NetworkOnly'
             }
           ]
