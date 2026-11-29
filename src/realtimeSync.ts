@@ -74,6 +74,8 @@ export class RealtimeSyncEngine {
   private lastSeenTime = 1;
   private lastReportedStatus: SyncStatus | null = null;
   private syncMode: SyncMode = 'auto';
+  private latestPublishedState: ScoreState | null = null;
+  private lastSyncReplyAt = 0;
 
   constructor(options: SyncEngineOptions) {
     this.onStateReceived = options.onStateReceived;
@@ -555,6 +557,27 @@ export class RealtimeSyncEngine {
                 this.updateStatus();
                 return;
               }
+              if (data._syncRequest === true) {
+                const now = Date.now();
+                if (now - this.lastSyncReplyAt > 1200) {
+                  let replyState = this.latestPublishedState;
+                  if (!replyState || (replyState.room && replyState.room !== this.currentRoom)) {
+                    try {
+                      const raw = localStorage.getItem(`platnumz_state_${this.currentRoom}`);
+                      if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && Number(parsed.updatedAt) > 1) replyState = parsed;
+                      }
+                    } catch (e) {}
+                  }
+                  if (replyState && Number(replyState.updatedAt) > 1) {
+                    this.lastSyncReplyAt = now;
+                    this.sendMqtt(replyState);
+                  }
+                }
+                this.updateStatus();
+                return;
+              }
               const isRetained = Boolean((message as any).retained);
               if (isRetained && (this.currentRoom === 'platnumz-live-match' || this.lastSeenTime > 1)) {
                 this.updateStatus();
@@ -791,6 +814,7 @@ export class RealtimeSyncEngine {
       this.lastSeenTime = nextTs;
     }
     const payloadState: ScoreState = { ...state, room, updatedAt: nextTs };
+    this.latestPublishedState = payloadState;
 
     // 1. LocalStorage & SessionStorage backup
     try {

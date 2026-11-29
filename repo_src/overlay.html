@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <script src="paho-mqtt-min.js"></script>
   <script>if (typeof Paho === 'undefined') document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"><\/script>');</script>
+  <script>if (typeof Paho === 'undefined') document.write('<script src="https://cdn.jsdelivr.net/npm/paho-mqtt@1.0.4/mqttws31.min.js"><\/script>');</script>
 
   <style>
     :root {
@@ -1401,7 +1402,8 @@
 
     function getFlagVectorUrl(flagVal) {
       const code = getIsoCode(flagVal);
-      if (code === 'zw') return '/assets/aistudio/zim_flag_transparent.png';
+      const isHttp = typeof window !== "undefined" && (window.location.protocol === "http:" || window.location.protocol === "https:");
+      if (code === 'zw') return isHttp ? '/assets/aistudio/zim_flag_transparent.png' : 'https://flagcdn.com/zw.svg';
       if (code === "gb-eng") return "https://flagcdn.com/gb-eng.svg";
       if (code === "gb-sct") return "https://flagcdn.com/gb-sct.svg";
       if (code === "gb-wls") return "https://flagcdn.com/gb-wls.svg";
@@ -1683,6 +1685,9 @@
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === "object" && (parsed.name1 || parsed.name2 || parsed.score1 !== undefined)) {
+              if (keys[i] !== "platnumz_state_" + room && parsed.room && parsed.room !== room) {
+                continue;
+              }
               return parsed;
             }
           }
@@ -1720,6 +1725,7 @@
     // BULLETPROOF OFFLINE & FRESHNESS GUARD
     function shouldAcceptState(incoming) {
       if (!incoming || typeof incoming !== "object") return false;
+      if (incoming._syncRequest === true) return false;
       const incomingTime = Number(incoming.updatedAt) || 0;
       const currentTime = lastUpdatedAt || (currentMatchState ? Number(currentMatchState.updatedAt) || 0 : 0);
       const isForceReset = incoming.forceReset === true;
@@ -1902,57 +1908,73 @@
         .catch(() => {});
     }
 
+    const DEFAULT_FIREBASE_CONFIG = {
+      projectId: "gen-lang-client-0267875229",
+      appId: "1:116499911455:web:10d794a8146bc05585162a",
+      apiKey: "AIzaSyDKEzSacVgWwDEY7OSp_ex3nci0-y03HOQ",
+      authDomain: "gen-lang-client-0267875229.firebaseapp.com",
+      firestoreDatabaseId: "ai-studio-platnumzscoreboa-406ee3fa-7974-40a3-b213-507c01b7d2d1",
+      storageBucket: "gen-lang-client-0267875229.firebasestorage.app",
+      messagingSenderId: "116499911455"
+    };
+
     async function initFirestoreSync() {
-      if (!isHttpOrigin) return;
-      try {
-        const res = await fetch("/api/firebase-config", { cache: "no-store" });
-        if (!res.ok) return;
-        const json = await res.json();
-        if (!json || !json.success || !json.config || !json.config.projectId) return;
-        firebaseCfg = json.config;
-
-        // Immediate REST snapshot read so first render gets latest cloud state instantly
-        pollFirestoreRest();
-
-        if (firestoreModuleStarted) return;
-        firestoreModuleStarted = true;
-
+      if (isHttpOrigin) {
         try {
-          const [appMod, fsMod] = await Promise.all([
-            import("https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js"),
-            import("https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js")
-          ]);
-
-          const fbApp = appMod.initializeApp(firebaseCfg, "overlay_" + cleanChannelSlug);
-          const db = fsMod.initializeFirestore(
-            fbApp,
-            { experimentalAutoDetectLongPolling: true },
-            firebaseCfg.firestoreDatabaseId
-          );
-
-          if (firestoreUnsub) { try { firestoreUnsub(); } catch (e) {} }
-          const docRef = fsMod.doc(db, "channels", cleanChannelSlug);
-          firestoreUnsub = fsMod.onSnapshot(
-            docRef,
-            (snap) => {
-              firestoreConnected = true;
-              if (snap.exists()) {
-                const data = snap.data();
-                if (data && typeof data === "object") {
-                  handleIncomingState(data);
-                }
-              }
-            },
-            (err) => {
-              firestoreConnected = false;
-              console.warn("[Overlay Firestore] Realtime listener notice:", err && err.message);
+          const res = await fetch("/api/firebase-config", { cache: "no-store" });
+          if (res.ok) {
+            const json = await res.json();
+            if (json && json.success && json.config && json.config.projectId) {
+              firebaseCfg = json.config;
             }
-          );
-        } catch (moduleErr) {
-          firestoreConnected = false;
-          console.warn("[Overlay Firestore] SDK module unavailable, continuing with REST + WS + SSE + MQTT.");
-        }
-      } catch (e) {}
+          }
+        } catch (e) {}
+      }
+      if (!firebaseCfg) {
+        firebaseCfg = DEFAULT_FIREBASE_CONFIG;
+      }
+
+      // Immediate REST snapshot read so first render gets latest cloud state instantly (works on HTTP & file://)
+      pollFirestoreRest();
+
+      if (firestoreModuleStarted) return;
+      firestoreModuleStarted = true;
+
+      try {
+        const [appMod, fsMod] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js")
+        ]);
+
+        const fbApp = appMod.initializeApp(firebaseCfg, "overlay_" + cleanChannelSlug);
+        const db = fsMod.initializeFirestore(
+          fbApp,
+          { experimentalAutoDetectLongPolling: true },
+          firebaseCfg.firestoreDatabaseId
+        );
+
+        if (firestoreUnsub) { try { firestoreUnsub(); } catch (e) {} }
+        const docRef = fsMod.doc(db, "channels", cleanChannelSlug);
+        firestoreUnsub = fsMod.onSnapshot(
+          docRef,
+          (snap) => {
+            firestoreConnected = true;
+            if (snap.exists()) {
+              const data = snap.data();
+              if (data && typeof data === "object") {
+                handleIncomingState(data);
+              }
+            }
+          },
+          (err) => {
+            firestoreConnected = false;
+            console.warn("[Overlay Firestore] Realtime listener notice:", err && err.message);
+          }
+        );
+      } catch (moduleErr) {
+        firestoreConnected = false;
+        console.warn("[Overlay Firestore] SDK module unavailable, continuing with REST + WS + SSE + MQTT.");
+      }
     }
 
     // 3. UNIVERSAL CLOUD REAL-TIME SYNC VIA MQTT WEBSOCKETS (Cross-device relay)
@@ -1965,9 +1987,33 @@
     let mqttReconnectTimer = null;
     let mqttPrimaryResetTimer = null;
 
+    function getPahoClientCtor() {
+      if (typeof Paho === "undefined") return null;
+      return (Paho.MQTT && Paho.MQTT.Client) || Paho.Client || null;
+    }
+
+    function getPahoMessageCtor() {
+      if (typeof Paho === "undefined") return null;
+      return (Paho.MQTT && Paho.MQTT.Message) || Paho.Message || null;
+    }
+
+    function requestLiveSyncOverMqtt(client) {
+      try {
+        const MsgCtor = getPahoMessageCtor();
+        if (!MsgCtor || !client || !client.isConnected()) return;
+        const topic = "platnumz/scoreboard/v2/" + encodeURIComponent(room || "platnumz-live-match");
+        const reqMsg = new MsgCtor(JSON.stringify({ _syncRequest: true, room: room, ts: Date.now() }));
+        reqMsg.destinationName = topic;
+        reqMsg.qos = 0;
+        reqMsg.retained = false;
+        client.send(reqMsg);
+      } catch (e) {}
+    }
+
     function connectMqtt() {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
-      if (typeof Paho === "undefined" || !Paho.MQTT || !Paho.MQTT.Client) {
+      const ClientCtor = getPahoClientCtor();
+      if (!ClientCtor) {
         setTimeout(connectMqtt, 600);
         return;
       }
@@ -1983,7 +2029,7 @@
       const broker = MQTT_BROKERS[mqttBrokerIdx % MQTT_BROKERS.length];
       const clientId = "platnumz_ov_" + Math.random().toString(36).substring(2, 9);
       try {
-        const client = new Paho.MQTT.Client(broker.host, broker.port, broker.path, clientId);
+        const client = new ClientCtor(broker.host, broker.port, broker.path, clientId);
         mqttClient = client;
         client.onConnectionLost = function() {
           if (mqttClient !== client) return;
@@ -1997,6 +2043,7 @@
             const data = JSON.parse(message.payloadString);
             if (data && typeof data === "object") {
               mqttConnected = true;
+              if (data._syncRequest === true) return;
               const isRetained = Boolean(message.retained);
               if (isRetained && (room === "platnumz-live-match" || lastUpdatedAt > 1)) {
                 return;
@@ -2014,7 +2061,14 @@
             if (mqttClient !== client) return;
             mqttConnected = true;
             const topic = "platnumz/scoreboard/v2/" + encodeURIComponent(room || "platnumz-live-match");
-            try { client.subscribe(topic, { qos: 1 }); } catch (e) {}
+            try {
+              client.subscribe(topic, {
+                qos: 1,
+                onSuccess: function() {
+                  requestLiveSyncOverMqtt(client);
+                }
+              });
+            } catch (e) {}
             if (mqttBrokerIdx % MQTT_BROKERS.length !== 0) {
               if (mqttPrimaryResetTimer) clearTimeout(mqttPrimaryResetTimer);
               mqttPrimaryResetTimer = setTimeout(() => { mqttBrokerIdx = 0; }, 60000);
@@ -2166,23 +2220,26 @@
     connectMqtt();
     fetchApiState();
 
-    // 8. PERIODIC SAFETY POLLING (Never blocked by MQTT alone; adapts rate based on active push streams)
-    setInterval(() => {
-      if (typeof navigator !== "undefined" && !navigator.onLine) return;
-      const hasRealtimePush = wsConnected || firestoreConnected || sseConnected;
-      if (!hasRealtimePush) {
-        fetchApiState();
-        pollFirestoreRest();
-      }
-    }, 4000);
-
+    // 8. PERIODIC SAFETY POLLING (Fast 1.5s Firestore REST fallback for file:// & restricted OBS CEF)
     setInterval(() => {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
       if (!firestoreConnected) {
         pollFirestoreRest();
       }
-      fetchApiState();
-    }, 12000);
+      if (isHttpOrigin && !wsConnected && !sseConnected) {
+        fetchApiState();
+      }
+    }, 1500);
+
+    setInterval(() => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      if (mqttConnected && mqttClient && lastUpdatedAt <= 1) {
+        requestLiveSyncOverMqtt(mqttClient);
+      }
+      if (isHttpOrigin) {
+        fetchApiState();
+      }
+    }, 8000);
   </script>
 </body>
 </html>

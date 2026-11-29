@@ -1107,14 +1107,24 @@ export default function App() {
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.files[filename]) {
-          const blob = new Blob([data.files[filename]], { type: 'text/plain;charset=utf-8' });
+          let content = data.files[filename] as string;
+          if (filename === 'overlay.html') {
+            const activeRoom = (state.room || userProfile?.channelSlug || 'platnumz-live-match')
+              .replace(/[^a-zA-Z0-9_-]/g, '')
+              .slice(0, 64) || 'platnumz-live-match';
+            content = content.replace(
+              'const requestedRoom = params.get("channel") || params.get("room") || "platnumz-live-match";',
+              `const requestedRoom = params.get("channel") || params.get("room") || "${activeRoom}";`
+            );
+          }
+          const blob = new Blob([content], { type: filename === 'overlay.html' || filename === 'index.html' ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
           a.download = filename;
           a.click();
           URL.revokeObjectURL(url);
-          showToast(`Downloaded ${filename}`);
+          showToast(filename === 'overlay.html' ? `Downloaded overlay.html (Room: ${state.room || 'default'})` : `Downloaded ${filename}`);
         }
       });
   };
@@ -1213,6 +1223,7 @@ Generated on: ${new Date().toLocaleString()}`;
   };
 
   const overlayUrl = `${window.location.origin}/overlay.html?room=${encodeURIComponent(state.room)}`;
+  const isDevPreviewOrigin = typeof window !== 'undefined' && window.location.hostname.startsWith('ais-dev-');
 
   // Filter countries
   const filteredCountries = WORLD_COUNTRIES.filter((c) => {
@@ -2690,11 +2701,18 @@ Generated on: ${new Date().toLocaleString()}`;
 
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <button
+                  onClick={() => downloadFile('overlay.html')}
+                  className="flex-1 sm:flex-initial justify-center min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow"
+                  title="Download standalone overlay.html pre-linked to your channel for OBS Studio Local File mode"
+                >
+                  <Download className="w-3.5 h-3.5" /> Download OBS File
+                </button>
+                <button
                   onClick={() => {
                     navigator.clipboard.writeText(overlayUrl);
                     showToast('Copied OBS URL!');
                   }}
-                  className="flex-1 sm:flex-initial justify-center min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow"
+                  className="flex-1 sm:flex-initial justify-center min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-700"
                 >
                   <Copy className="w-3.5 h-3.5" /> Copy OBS URL
                 </button>
@@ -2706,6 +2724,12 @@ Generated on: ${new Date().toLocaleString()}`;
                 </button>
               </div>
             </div>
+
+            {isDevPreviewOrigin && (
+              <div className="bg-amber-500/10 border border-amber-400/40 rounded-xl px-4 py-3 text-xs text-amber-200 leading-relaxed">
+                <strong className="text-amber-300">OBS Studio Note:</strong> Because the <span className="font-mono">ais-dev</span> preview URL requires your Google login, OBS Browser Source cannot open the copied URL directly. Click <strong className="text-white">Download OBS File</strong> above and add the downloaded <span className="font-mono">overlay.html</span> in OBS using <strong className="text-white">Local file</strong> (already locked to channel <span className="font-mono text-amber-300">{state.room}</span>).
+              </div>
+            )}
 
             {/* Responsive Broadcast Simulator Frame */}
             <div className="relative rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-[#030914] min-h-[300px] sm:min-h-0 sm:aspect-video w-full flex flex-col justify-end">
@@ -2805,7 +2829,19 @@ Generated on: ${new Date().toLocaleString()}`;
                     >
                       <Copy className="w-3.5 h-3.5" /> Copy OBS Link
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadFile('overlay.html')}
+                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-600 transition flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Download OBS File
+                    </button>
                   </div>
+                  {isDevPreviewOrigin && (
+                    <p className="text-[11px] text-amber-200/90 leading-relaxed">
+                      On the <span className="font-mono">ais-dev</span> preview URL, OBS cannot access the URL without Google Sign-In. Use <strong className="text-white">Download OBS File</strong> and select <strong className="text-white">Local file</strong> in OBS Studio Browser Source for instant phone/desktop sync.
+                    </p>
+                  )}
                 </div>
 
                 {/* Personalize Branding Settings Form */}
