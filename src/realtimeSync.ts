@@ -1,8 +1,7 @@
 import Paho from 'paho-mqtt';
 import { ScoreState } from './App';
-import { db, auth, OperationType, buildFirestoreErrorInfo } from './firebase';
-import { doc, setDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
-import { onAuthStateChanged } from 'firebase/auth';
+import { db, OperationType, buildFirestoreErrorInfo } from './firebase';
+import { doc, onSnapshot, Unsubscribe } from 'firebase/firestore';
 
 export type SyncStatus = 'connected' | 'syncing' | 'offline';
 export type SyncMode = 'auto' | 'local' | 'cloud';
@@ -12,6 +11,8 @@ export interface SyncEngineOptions {
   onStatusChange?: (status: SyncStatus) => void;
   onSyncError?: (message: string) => void;
   initialSyncMode?: SyncMode;
+  authToken?: string | null;
+  isolatedRoom?: string | null;
 }
 
 const BROKERS = [
@@ -76,12 +77,16 @@ export class RealtimeSyncEngine {
   private syncMode: SyncMode = 'auto';
   private latestPublishedState: ScoreState | null = null;
   private lastSyncReplyAt = 0;
+  private authToken: string | null = null;
+  private isolatedRoom: string | null = null;
 
   constructor(options: SyncEngineOptions) {
     this.onStateReceived = options.onStateReceived;
     this.onStatusChange = options.onStatusChange;
     this.onSyncError = options.onSyncError;
     this.syncMode = options.initialSyncMode || 'auto';
+    this.authToken = options.authToken || null;
+    this.isolatedRoom = options.isolatedRoom || null;
     this.clientId = 'platnumz_' + Math.random().toString(36).substring(2, 10);
 
     try {
@@ -99,7 +104,10 @@ export class RealtimeSyncEngine {
 
     if (typeof window !== 'undefined') {
       try {
-        const raw = localStorage.getItem('platnumz-scoreboard-state');
+        const storageKey = this.isolatedRoom
+          ? `platnumz_state_${this.isolatedRoom}`
+          : 'platnumz-scoreboard-state';
+        const raw = localStorage.getItem(storageKey);
         if (raw) {
           const parsed = JSON.parse(raw);
           const t = Number(parsed?.updatedAt) || 0;
@@ -115,20 +123,19 @@ export class RealtimeSyncEngine {
       window.addEventListener('focus', this.handleVisibilityOrFocus);
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
     }
+  }
 
-    // Re-evaluate Firestore pending writes or listener when Firebase Auth state settles
-    try {
-      this.authUnsub = onAuthStateChanged(auth, (user) => {
-        if (this.destroyed) return;
-        if (user && this.pendingFirestoreWrite) {
-          this.pendingFirestoreWrite.data.ownerUid = user.uid;
-          this.flushFirestore();
-        }
-        if (this.currentRoom) {
-          this.subscribeFirestore(this.currentRoom);
-        }
-      });
-    } catch (e) {}
+  public setAuthToken(token: string | null) {
+    this.authToken = token || null;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.currentRoom) {
+      try {
+        this.ws.send(JSON.stringify({
+          type: 'join',
+          room: this.currentRoom,
+          ...(this.authToken ? { token: this.authToken } : {})
+        }));
+      } catch (e) {}
+    }
   }
 
   public notifyRemoteTime(ts: number) {
@@ -208,7 +215,9 @@ export class RealtimeSyncEngine {
   }
 
   private handleStorageEvent = (e: StorageEvent) => {
-    if ((e.key === 'platnumz-scoreboard-state' || e.key === `platnumz_state_${this.currentRoom}`) && e.newValue) {
+    const isRoomKey = e.key === `platnumz_state_${this.currentRoom}`;
+    const isGlobalKey = !this.isolatedRoom && e.key === 'platnumz-scoreboard-state';
+    if ((isGlobalKey || isRoomKey) && e.newValue) {
       try {
         const parsed = JSON.parse(e.newValue);
         if (parsed && typeof parsed === 'object') {
@@ -301,7 +310,11 @@ export class RealtimeSyncEngine {
     // 1. Update WebSocket room subscription immediately if open, else connect
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
-        this.ws.send(JSON.stringify({ type: 'join', room: cleanRoom }));
+        this.ws.send(JSON.stringify({
+          type: 'join',
+          room: cleanRoom,
+          ...(this.authToken ? { token: this.authToken } : {})
+        }));
       } catch (e) {
         this.connectWebSocket();
       }
@@ -369,7 +382,11 @@ export class RealtimeSyncEngine {
         this.updateStatus();
 
         try {
-          socket.send(JSON.stringify({ type: 'join', room: this.currentRoom || 'platnumz-live-match' }));
+          socket.send(JSON.stringify({
+            type: 'join',
+            room: this.currentRoom || 'platnumz-live-match',
+            ...(this.authToken ? { token: this.authToken } : {})
+          }));
         } catch (e) {}
 
         if (this.pendingWsState) {
@@ -380,7 +397,8 @@ export class RealtimeSyncEngine {
               JSON.stringify({
                 type: 'state',
                 room: pending.room || this.currentRoom || 'platnumz-live-match',
-                state: pending
+                state: pending,
+                ...(this.authToken ? { token: this.authToken } : {})
               })
             );
           } catch (e) {
@@ -719,32 +737,8 @@ export class RealtimeSyncEngine {
       clearTimeout(this.firestoreTimer);
       this.firestoreTimer = null;
     }
-    if (!this.pendingFirestoreWrite || !db) return;
-
-    // Only write to Firestore when authenticated so security rules are respected cleanly
-    if (!auth.currentUser) {
-      return;
-    }
-
-    const { channel, data } = this.pendingFirestoreWrite;
+    // Client-side Firestore writes are disabled when Google login is removed; server WS/HTTP/SSE & MQTT handle live sync
     this.pendingFirestoreWrite = null;
-    const path = `channels/${channel}`;
-
-    try {
-      const channelRef = doc(db, 'channels', channel);
-      setDoc(channelRef, { ...data, ownerUid: auth.currentUser.uid }, { merge: true })
-        .then(() => {
-          this.firestoreConnected = true;
-          this.updateStatus();
-        })
-        .catch((err) => {
-          const info = buildFirestoreErrorInfo(err, OperationType.WRITE, path);
-          console.error('[Firestore] Channel sync error:', JSON.stringify(info));
-          if (err?.code === 'permission-denied') {
-            this.onSyncError?.('Cloud channel write blocked by permissions for this room.');
-          }
-        });
-    } catch (e) {}
   }
 
   public flushHttp(useBeacon: boolean = false) {
@@ -758,7 +752,7 @@ export class RealtimeSyncEngine {
     const url = `/api/sync/${encodeURIComponent(room)}`;
     const bodyStr = JSON.stringify(state);
 
-    if (useBeacon && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    if (useBeacon && !this.authToken && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
       try {
         const blob = new Blob([bodyStr], { type: 'application/json' });
         if (navigator.sendBeacon(url, blob)) {
@@ -767,16 +761,27 @@ export class RealtimeSyncEngine {
       } catch (e) {}
     }
 
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (this.authToken) {
+      headers['Authorization'] = `Bearer ${this.authToken}`;
+    }
+
     fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: bodyStr,
       keepalive: true
     })
-      .then((res) => {
-        if (res.ok) {
-          this.updateStatus();
+      .then(async (res) => {
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) {
+            try {
+              const data = await res.json();
+              if (data?.error) this.onSyncError?.(data.error);
+            } catch {}
+          }
         }
+        this.updateStatus();
       })
       .catch(() => {
         this.updateStatus();
@@ -795,7 +800,8 @@ export class RealtimeSyncEngine {
           JSON.stringify({
             type: 'state',
             room: pending.room || this.currentRoom || 'platnumz-live-match',
-            state: pending
+            state: pending,
+            ...(this.authToken ? { token: this.authToken } : {})
           })
         );
       } catch (e) {}
@@ -824,9 +830,11 @@ export class RealtimeSyncEngine {
     // 1. LocalStorage & SessionStorage backup
     try {
       const serialized = JSON.stringify(payloadState);
-      localStorage.setItem('platnumz-scoreboard-state', serialized);
+      if (!this.isolatedRoom) {
+        localStorage.setItem('platnumz-scoreboard-state', serialized);
+        sessionStorage.setItem('platnumz-scoreboard-state', serialized);
+      }
       localStorage.setItem(`platnumz_state_${room}`, serialized);
-      sessionStorage.setItem('platnumz-scoreboard-state', serialized);
       sessionStorage.setItem(`platnumz_state_${room}`, serialized);
     } catch (e) {}
 
@@ -840,7 +848,12 @@ export class RealtimeSyncEngine {
     // 3. Same-origin WebSocket (/ws)
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
-        this.ws.send(JSON.stringify({ type: 'state', room, state: payloadState }));
+        this.ws.send(JSON.stringify({
+          type: 'state',
+          room,
+          state: payloadState,
+          ...(this.authToken ? { token: this.authToken } : {})
+        }));
       } catch (e) {
         this.pendingWsState = payloadState;
       }
@@ -854,17 +867,6 @@ export class RealtimeSyncEngine {
     // 5. Express API HTTP POST (always flush right away when published)
     this.pendingHttpState = { room, state: payloadState };
     this.flushHttp(false);
-
-    // 6. Cloud Firestore Persistence (only when authenticated)
-    if (db && auth.currentUser) {
-      const cleanChannel = sanitizeChannelSlug(room);
-      const cleanPayload = this.sanitizeFirestorePayload(payloadState, cleanChannel, auth.currentUser.uid);
-      this.pendingFirestoreWrite = {
-        channel: cleanChannel,
-        data: cleanPayload
-      };
-      this.flushFirestore();
-    }
 
     // Recompute aggregated transport status (do not get stuck on 'syncing')
     this.updateStatus();

@@ -1,281 +1,464 @@
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
-import { User, signInWithPopup, signOut as fbSignOut, onAuthStateChanged } from 'firebase/auth';
-import { doc, getDoc, setDoc, getDocs, collection } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 
-export const ADMIN_EMAIL = 'kravoplatnumzofficial@gmail.com';
+export type OverlayThemePreset = 'royal' | 'carbon' | 'emerald' | 'crimson';
 
-export interface UserProfile {
-  uid: string;
-  email: string;
+export interface ManagedAccount {
+  id: string;
+  slug: string;
   displayName: string;
-  photoURL: string;
-  channelSlug: string;
   brandName: string;
   defaultVenue: string;
   themeColor: string;
-  customLogoUrl: string;
-  role?: 'admin' | 'user';
-  status?: 'active' | 'revoked';
+  overlayTheme: OverlayThemePreset;
+  status: 'active' | 'revoked';
   revokedAt?: string;
   revokedReason?: string;
   createdAt: string;
   updatedAt: string;
+  controllerPath: string;
+  overlayPath: string;
+}
+
+export interface AdminStatus {
+  configured: boolean;
+  envConfigured: boolean;
+  loading: boolean;
+}
+
+export interface CreateAccountInput {
+  displayName: string;
+  slug: string;
+  passcode: string;
+  brandName?: string;
+  defaultVenue?: string;
+  overlayTheme?: OverlayThemePreset;
 }
 
 interface AuthContextType {
-  currentUser: User | null;
-  userProfile: UserProfile | null;
-  loading: boolean;
-  isAdmin: boolean;
-  isRevoked: boolean;
-  signInWithGoogle: () => Promise<void>;
-  signOut: () => Promise<void>;
-  updateProfileData: (data: Partial<UserProfile>, immediate?: boolean) => void;
-  flushProfileSave?: () => Promise<void>;
-  fetchAllUsers: () => Promise<UserProfile[]>;
-  setAccountStatus: (targetUid: string, status: 'active' | 'revoked', reason?: string) => Promise<void>;
+  // URL Route Context (/u/<slug> or /)
+  accountSlug: string | null;
+  accountInfo: ManagedAccount | null;
+  accountLoading: boolean;
+  accountNotFound: boolean;
+  accountToken: string | null;
+  accountUnlocked: boolean;
+  isAccountRevoked: boolean;
+  unlockAccount: (passcode: string) => Promise<ManagedAccount>;
+  lockAccount: () => void;
+  refreshAccountInfo: () => Promise<void>;
+  updateAccountBranding: (data: {
+    brandName?: string;
+    defaultVenue?: string;
+    overlayTheme?: OverlayThemePreset;
+  }) => Promise<ManagedAccount | null>;
+  navigateToAccount: (slug: string) => void;
+  navigateToHome: () => void;
+
+  // Admin Hub Context
+  adminStatus: AdminStatus;
+  adminToken: string | null;
+  adminUnlocked: boolean;
+  refreshAdminStatus: () => Promise<void>;
+  claimAdminHub: (passcode: string) => Promise<void>;
+  unlockAdminHub: (passcode: string) => Promise<void>;
+  lockAdminHub: () => void;
+  changeAdminPasscode: (currentPasscode: string, newPasscode: string) => Promise<void>;
+  fetchAllAccounts: () => Promise<ManagedAccount[]>;
+  createManagedAccount: (input: CreateAccountInput) => Promise<ManagedAccount>;
+  resetAccountPasscode: (slug: string, passcode: string) => Promise<ManagedAccount>;
+  setAccountStatus: (slug: string, status: 'active' | 'revoked', reason?: string) => Promise<ManagedAccount>;
+  deleteManagedAccount: (slug: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
-  currentUser: null,
-  userProfile: null,
-  loading: true,
-  isAdmin: false,
-  isRevoked: false,
-  signInWithGoogle: async () => {},
-  signOut: async () => {},
-  updateProfileData: () => {},
-  flushProfileSave: async () => {},
-  fetchAllUsers: async () => [],
-  setAccountStatus: async () => {},
+  accountSlug: null,
+  accountInfo: null,
+  accountLoading: false,
+  accountNotFound: false,
+  accountToken: null,
+  accountUnlocked: false,
+  isAccountRevoked: false,
+  unlockAccount: async () => {
+    throw new Error('Not initialized');
+  },
+  lockAccount: () => {},
+  refreshAccountInfo: async () => {},
+  updateAccountBranding: async () => null,
+  navigateToAccount: () => {},
+  navigateToHome: () => {},
+
+  adminStatus: { configured: false, envConfigured: false, loading: true },
+  adminToken: null,
+  adminUnlocked: false,
+  refreshAdminStatus: async () => {},
+  claimAdminHub: async () => {},
+  unlockAdminHub: async () => {},
+  lockAdminHub: () => {},
+  changeAdminPasscode: async () => {},
+  fetchAllAccounts: async () => [],
+  createManagedAccount: async () => {
+    throw new Error('Not initialized');
+  },
+  resetAccountPasscode: async () => {
+    throw new Error('Not initialized');
+  },
+  setAccountStatus: async () => {
+    throw new Error('Not initialized');
+  },
+  deleteManagedAccount: async () => {},
 });
 
 export const useAuth = () => useContext(AuthContext);
 
+export function parseAccountSlugFromLocation(): string | null {
+  if (typeof window === 'undefined') return null;
+  const pathMatch = window.location.pathname.match(/^\/u\/([a-zA-Z0-9_-]+)\/?$/);
+  if (pathMatch && pathMatch[1]) {
+    return pathMatch[1].toLowerCase().slice(0, 48);
+  }
+  const params = new URLSearchParams(window.location.search);
+  const queryAcc = params.get('account');
+  if (queryAcc && /^[a-zA-Z0-9_-]{2,48}$/.test(queryAcc)) {
+    return queryAcc.toLowerCase();
+  }
+  return null;
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [accountSlug, setAccountSlug] = useState<string | null>(() => parseAccountSlugFromLocation());
+  const [accountInfo, setAccountInfo] = useState<ManagedAccount | null>(null);
+  const [accountLoading, setAccountLoading] = useState<boolean>(() => Boolean(parseAccountSlugFromLocation()));
+  const [accountNotFound, setAccountNotFound] = useState<boolean>(false);
+  // Tokens stay strictly in React memory (never persisted to localStorage or sessionStorage)
+  const [accountToken, setAccountToken] = useState<string | null>(null);
 
-  const profileDebounceRef = useRef<NodeJS.Timeout | null>(null);
-  const pendingProfileRef = useRef<UserProfile | null>(null);
+  const [adminStatus, setAdminStatus] = useState<AdminStatus>({
+    configured: false,
+    envConfigured: false,
+    loading: true,
+  });
+  const [adminToken, setAdminToken] = useState<string | null>(null);
 
-  const isAdmin = Boolean(
-    currentUser?.email && currentUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()
-  );
+  const accountUnlocked = Boolean(accountSlug && accountToken && accountInfo && accountInfo.status !== 'revoked');
+  const isAccountRevoked = Boolean(accountInfo?.status === 'revoked');
+  const adminUnlocked = Boolean(adminToken);
 
-  const isRevoked = Boolean(userProfile?.status === 'revoked');
-
+  // Sync URL slug on browser back/forward
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setCurrentUser(user);
-      if (user) {
-        const isMasterAdmin = Boolean(
-          user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()
-        );
-        const userDocRef = doc(db, 'users', user.uid);
-        try {
-          const snap = await getDoc(userDocRef);
-          if (snap.exists()) {
-            const data = snap.data() as UserProfile;
-            // Ensure master admin has 'admin' role if not already stamped
-            if (isMasterAdmin && data.role !== 'admin') {
-              const upgraded: UserProfile = { ...data, role: 'admin', updatedAt: new Date().toISOString() };
-              await setDoc(userDocRef, upgraded, { merge: true });
-              setUserProfile(upgraded);
-            } else {
-              setUserProfile(data);
-            }
-          } else {
-            // Generate unique channel slug from display name or uid
-            const cleanName = (user.displayName || 'user')
-              .toLowerCase()
-              .replace(/[^a-z0-9]/g, '')
-              .slice(0, 16) || 'channel';
-            const slug = isMasterAdmin ? 'kravo-official' : `${cleanName}-${user.uid.slice(0, 6)}`;
-
-            const initialProfile: UserProfile = {
-              uid: user.uid,
-              email: user.email || '',
-              displayName: user.displayName || (isMasterAdmin ? 'Kravo Platnumz' : 'Kravo Scorer'),
-              photoURL: user.photoURL || '',
-              channelSlug: slug,
-              brandName: isMasterAdmin
-                ? 'KRAVO PLATNUMZ OFFICIAL'
-                : (user.displayName ? `${user.displayName.toUpperCase()} SCOREBOARD` : 'KRAVO PLATNUMZ SCOREBOARD'),
-              defaultVenue: 'HARARE, ZIMBABWE',
-              themeColor: '#0066f6',
-              customLogoUrl: '',
-              role: isMasterAdmin ? 'admin' : 'user',
-              status: 'active',
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            };
-
-            await setDoc(userDocRef, initialProfile);
-            setUserProfile(initialProfile);
-
-            // If master admin, also record in admins collection
-            if (isMasterAdmin) {
-              const adminDocRef = doc(db, 'admins', user.uid);
-              await setDoc(adminDocRef, {
-                uid: user.uid,
-                email: user.email,
-                role: 'super_admin',
-                assignedAt: new Date().toISOString(),
-              }, { merge: true });
-            }
-          }
-        } catch (err) {
-          console.error('Failed to load user profile from Firestore:', err);
+    const onPopState = () => {
+      const nextSlug = parseAccountSlugFromLocation();
+      setAccountSlug((prevSlug) => {
+        if (prevSlug !== nextSlug) {
+          setAccountToken(null);
         }
-      } else {
-        setUserProfile(null);
-      }
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
+        return nextSlug;
+      });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const signInWithGoogle = async () => {
+  const refreshAccountInfo = useCallback(async () => {
+    if (!accountSlug) {
+      setAccountInfo(null);
+      setAccountNotFound(false);
+      setAccountLoading(false);
+      return;
+    }
+    setAccountLoading(true);
     try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err: any) {
-      console.error('Google Sign-In failed:', err);
-      throw err;
-    }
-  };
-
-  const signOut = async () => {
-    try {
-      await fbSignOut(auth);
-    } catch (err: any) {
-      console.error('Sign Out failed:', err);
-    }
-  };
-
-  const saveProfileToFirestore = async (profileToSave: UserProfile) => {
-    if (!currentUser) return;
-    const userDocRef = doc(db, 'users', currentUser.uid);
-    try {
-      await setDoc(userDocRef, profileToSave, { merge: true });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `users/${currentUser.uid}`);
-    }
-  };
-
-  const updateProfileData = (data: Partial<UserProfile>, immediate = false) => {
-    if (!currentUser || !userProfile) return;
-    if (isRevoked) {
-      throw new Error('Your account access has been revoked by the administrator.');
-    }
-
-    const sanitized = { ...data };
-    if (!isAdmin) {
-      delete sanitized.role;
-      delete sanitized.status;
-      delete sanitized.revokedAt;
-      delete sanitized.revokedReason;
-    }
-
-    const updated: UserProfile = {
-      ...userProfile,
-      ...sanitized,
-      updatedAt: new Date().toISOString(),
-    };
-
-    // 1. INSTANT LOCAL STATE UPDATE: Zero-delay UI reactivity when typing/erasing
-    setUserProfile(updated);
-    pendingProfileRef.current = updated;
-
-    // 2. Debounced Cloud Persistence
-    if (immediate) {
-      if (profileDebounceRef.current) {
-        clearTimeout(profileDebounceRef.current);
-        profileDebounceRef.current = null;
-      }
-      saveProfileToFirestore(updated);
-    } else {
-      if (profileDebounceRef.current) {
-        clearTimeout(profileDebounceRef.current);
-      }
-      profileDebounceRef.current = setTimeout(() => {
-        profileDebounceRef.current = null;
-        if (pendingProfileRef.current) {
-          saveProfileToFirestore(pendingProfileRef.current);
+      const res = await fetch(`/api/accounts/${encodeURIComponent(accountSlug)}/info`, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data?.account) {
+        setAccountInfo(null);
+        setAccountNotFound(true);
+      } else {
+        setAccountInfo(data.account as ManagedAccount);
+        setAccountNotFound(false);
+        if (data.account.status === 'revoked') {
+          setAccountToken(null);
         }
-      }, 400);
+      }
+    } catch {
+      setAccountInfo(null);
+      setAccountNotFound(true);
+    } finally {
+      setAccountLoading(false);
     }
-  };
+  }, [accountSlug]);
 
-  const flushProfileSave = async () => {
-    if (profileDebounceRef.current) {
-      clearTimeout(profileDebounceRef.current);
-      profileDebounceRef.current = null;
-    }
-    if (pendingProfileRef.current) {
-      await saveProfileToFirestore(pendingProfileRef.current);
-    }
-  };
+  useEffect(() => {
+    refreshAccountInfo();
+  }, [refreshAccountInfo]);
 
-  const fetchAllUsers = async (): Promise<UserProfile[]> => {
-    if (!isAdmin) {
-      throw new Error('Only the administrator (kravoplatnumzofficial@gmail.com) can access all users.');
-    }
-    const path = 'users';
+  const refreshAdminStatus = useCallback(async () => {
     try {
-      const snap = await getDocs(collection(db, path));
-      const list: UserProfile[] = [];
-      snap.forEach((d) => {
-        list.push(d.data() as UserProfile);
+      const headers: Record<string, string> = {};
+      if (adminToken) headers['Authorization'] = `Bearer ${adminToken}`;
+      const res = await fetch('/api/admin/status', { headers, cache: 'no-store' });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        setAdminStatus({
+          configured: Boolean(data.configured),
+          envConfigured: Boolean(data.envConfigured),
+          loading: false,
+        });
+        if (adminToken && !data.unlocked) {
+          setAdminToken(null);
+        }
+      } else {
+        setAdminStatus((prev) => ({ ...prev, loading: false }));
+      }
+    } catch {
+      setAdminStatus((prev) => ({ ...prev, loading: false }));
+    }
+  }, [adminToken]);
+
+  useEffect(() => {
+    refreshAdminStatus();
+  }, [refreshAdminStatus]);
+
+  const navigateToAccount = useCallback((slug: string) => {
+    const clean = slug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    if (!clean) return;
+    window.history.pushState({}, '', `/u/${clean}`);
+    setAccountToken(null);
+    setAccountNotFound(false);
+    setAccountLoading(true);
+    setAccountSlug(clean);
+  }, []);
+
+  const navigateToHome = useCallback(() => {
+    window.history.pushState({}, '', '/');
+    setAccountToken(null);
+    setAccountInfo(null);
+    setAccountNotFound(false);
+    setAccountLoading(false);
+    setAccountSlug(null);
+  }, []);
+
+  const unlockAccount = useCallback(
+    async (passcode: string): Promise<ManagedAccount> => {
+      if (!accountSlug) throw new Error('No account URL active.');
+      const res = await fetch(`/api/accounts/${encodeURIComponent(accountSlug)}/unlock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode }),
       });
-      return list;
-    } catch (err) {
-      handleFirestoreError(err, OperationType.LIST, path);
-      return [];
-    }
-  };
+      const data = await res.json();
+      if (!res.ok || !data?.success || !data?.token) {
+        throw new Error(data?.error || 'Incorrect passcode.');
+      }
+      setAccountToken(data.token);
+      setAccountInfo(data.account as ManagedAccount);
+      setAccountNotFound(false);
+      return data.account as ManagedAccount;
+    },
+    [accountSlug]
+  );
 
-  const setAccountStatus = async (targetUid: string, status: 'active' | 'revoked', reason?: string) => {
-    if (!isAdmin) {
-      throw new Error('Permission denied: Only the administrator can change account status.');
-    }
-    if (targetUid === currentUser?.uid) {
-      throw new Error('You cannot revoke access for your own master admin account.');
-    }
+  const lockAccount = useCallback(() => {
+    setAccountToken(null);
+  }, []);
 
-    const path = `users/${targetUid}`;
-    const targetRef = doc(db, 'users', targetUid);
-    const updatePayload: Partial<UserProfile> = {
-      status,
-      revokedAt: status === 'revoked' ? new Date().toISOString() : '',
-      revokedReason: status === 'revoked' ? (reason || 'Access revoked by administrator') : '',
-      updatedAt: new Date().toISOString(),
-    };
+  const updateAccountBranding = useCallback(
+    async (payload: {
+      brandName?: string;
+      defaultVenue?: string;
+      overlayTheme?: OverlayThemePreset;
+    }): Promise<ManagedAccount | null> => {
+      if (!accountSlug || !accountToken) return null;
+      const res = await fetch(`/api/accounts/${encodeURIComponent(accountSlug)}/branding`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accountToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to save branding.');
+      }
+      setAccountInfo(data.account as ManagedAccount);
+      return data.account as ManagedAccount;
+    },
+    [accountSlug, accountToken]
+  );
 
-    try {
-      await setDoc(targetRef, updatePayload, { merge: true });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, path);
+  const claimAdminHub = useCallback(async (passcode: string) => {
+    const res = await fetch('/api/admin/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.success || !data?.token) {
+      throw new Error(data?.error || 'Failed to claim Admin Hub.');
     }
-  };
+    setAdminToken(data.token);
+    setAdminStatus({ configured: true, envConfigured: false, loading: false });
+  }, []);
+
+  const unlockAdminHub = useCallback(async (passcode: string) => {
+    const res = await fetch('/api/admin/unlock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.success || !data?.token) {
+      throw new Error(data?.error || 'Incorrect admin passcode.');
+    }
+    setAdminToken(data.token);
+  }, []);
+
+  const lockAdminHub = useCallback(() => {
+    setAdminToken(null);
+  }, []);
+
+  const changeAdminPasscode = useCallback(
+    async (currentPasscode: string, newPasscode: string) => {
+      if (!adminToken) throw new Error('Admin Hub must be unlocked.');
+      const res = await fetch('/api/admin/change-passcode', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ currentPasscode, newPasscode }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to update admin passcode.');
+      }
+    },
+    [adminToken]
+  );
+
+  const fetchAllAccounts = useCallback(async (): Promise<ManagedAccount[]> => {
+    if (!adminToken) throw new Error('Admin Hub is locked.');
+    const res = await fetch('/api/admin/accounts', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      cache: 'no-store',
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.success) {
+      if (res.status === 401) setAdminToken(null);
+      throw new Error(data?.error || 'Failed to load accounts.');
+    }
+    return (data.accounts || []) as ManagedAccount[];
+  }, [adminToken]);
+
+  const createManagedAccount = useCallback(
+    async (input: CreateAccountInput): Promise<ManagedAccount> => {
+      if (!adminToken) throw new Error('Admin Hub is locked.');
+      const res = await fetch('/api/admin/accounts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        if (res.status === 401) setAdminToken(null);
+        throw new Error(data?.error || 'Failed to create account.');
+      }
+      return data.account as ManagedAccount;
+    },
+    [adminToken]
+  );
+
+  const resetAccountPasscode = useCallback(
+    async (slug: string, passcode: string): Promise<ManagedAccount> => {
+      if (!adminToken) throw new Error('Admin Hub is locked.');
+      const res = await fetch(`/api/admin/accounts/${encodeURIComponent(slug)}/passcode`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ passcode }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        if (res.status === 401) setAdminToken(null);
+        throw new Error(data?.error || 'Failed to reset passcode.');
+      }
+      return data.account as ManagedAccount;
+    },
+    [adminToken]
+  );
+
+  const setAccountStatus = useCallback(
+    async (slug: string, status: 'active' | 'revoked', reason?: string): Promise<ManagedAccount> => {
+      if (!adminToken) throw new Error('Admin Hub is locked.');
+      const res = await fetch(`/api/admin/accounts/${encodeURIComponent(slug)}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ status, reason }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        if (res.status === 401) setAdminToken(null);
+        throw new Error(data?.error || 'Failed to update account status.');
+      }
+      return data.account as ManagedAccount;
+    },
+    [adminToken]
+  );
+
+  const deleteManagedAccount = useCallback(
+    async (slug: string): Promise<void> => {
+      if (!adminToken) throw new Error('Admin Hub is locked.');
+      const res = await fetch(`/api/admin/accounts/${encodeURIComponent(slug)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        if (res.status === 401) setAdminToken(null);
+        throw new Error(data?.error || 'Failed to delete account.');
+      }
+    },
+    [adminToken]
+  );
 
   return (
     <AuthContext.Provider
       value={{
-        currentUser,
-        userProfile,
-        loading,
-        isAdmin,
-        isRevoked,
-        signInWithGoogle,
-        signOut,
-        updateProfileData,
-        flushProfileSave,
-        fetchAllUsers,
+        accountSlug,
+        accountInfo,
+        accountLoading,
+        accountNotFound,
+        accountToken,
+        accountUnlocked,
+        isAccountRevoked,
+        unlockAccount,
+        lockAccount,
+        refreshAccountInfo,
+        updateAccountBranding,
+        navigateToAccount,
+        navigateToHome,
+
+        adminStatus,
+        adminToken,
+        adminUnlocked,
+        refreshAdminStatus,
+        claimAdminHub,
+        unlockAdminHub,
+        lockAdminHub,
+        changeAdminPasscode,
+        fetchAllAccounts,
+        createManagedAccount,
+        resetAccountPasscode,
         setAccountStatus,
+        deleteManagedAccount,
       }}
     >
       {children}

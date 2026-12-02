@@ -36,8 +36,13 @@ import {
   User,
   Users,
   Settings,
-  LogIn,
-  LogOut,
+  Lock,
+  Unlock,
+  Eye,
+  EyeOff,
+  UserPlus,
+  Trash2,
+  Link2,
   Sliders,
   History,
   Key,
@@ -55,7 +60,12 @@ import { usePWAInstall } from './usePWAInstall';
 import { WORLD_COUNTRIES, Country, getCountryCode, getFlagEmoji } from './countries';
 import { FlagBadge } from './FlagBadge';
 import { RealtimeSyncEngine, SyncMode } from './realtimeSync';
-import { useAuth, ADMIN_EMAIL, UserProfile } from './AuthContext';
+import {
+  useAuth,
+  ManagedAccount,
+  OverlayThemePreset,
+  parseAccountSlugFromLocation
+} from './AuthContext';
 
 export interface ScoreState {
   name1: string;
@@ -93,114 +103,162 @@ export interface ScoreState {
   forceReset?: boolean;
 }
 
+function createBaselineState(
+  roomName: string = 'platnumz-live-match',
+  brandName: string = 'KRAVO PLATNUMZ OFFICIAL',
+  venueName: string = 'HARARE, ZIMBABWE',
+  overlayTheme: OverlayThemePreset = 'royal'
+): ScoreState {
+  return {
+    name1: 'PLAYER 1',
+    name2: 'PLAYER 2',
+    nameBold1: true,
+    nameBold2: true,
+    flag1: '🇿🇼',
+    flag2: '🇿🇼',
+    score1: 0,
+    score2: 0,
+    br1: 0,
+    br2: 0,
+    appleRed1: 0,
+    appleGreen1: 0,
+    appleRed2: 0,
+    appleGreen2: 0,
+    raceTo: 5,
+    matchType: 'CHALLENGE MATCH',
+    tournament: 'CHALLENGE MATCH',
+    venue: venueName,
+    pot: '$500',
+    showPot: true,
+    brand: brandName,
+    room: roomName,
+    overlayPosition: 'bottom',
+    overlayTheme,
+    winnerBannerStyle: 'popup',
+    activeShooter: 0,
+    timeoutPlayer: 0,
+    timeoutStartedAt: 0,
+    timeoutDurationSec: 300,
+    updatedAt: 1
+  };
+}
+
+function loadInitialStateForSlug(slug: string | null): ScoreState {
+  const targetRoom = slug || 'platnumz-live-match';
+  const baseline = createBaselineState(targetRoom);
+  try {
+    const key = slug ? `platnumz_state_${slug}` : 'platnumz-scoreboard-state';
+    const saved = localStorage.getItem(key);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object') {
+        const parsedTime = Number(parsed.updatedAt) || 0;
+        return {
+          ...baseline,
+          matchType: parsed.matchType || parsed.tournament || 'CHALLENGE MATCH',
+          tournament: parsed.tournament || parsed.matchType || 'CHALLENGE MATCH',
+          ...parsed,
+          room: slug || parsed.room || 'platnumz-live-match',
+          updatedAt: parsedTime > 1 ? parsedTime : (parsed.name1 && parsed.name1 !== 'PLAYER 1' ? Date.now() : 1)
+        };
+      }
+    }
+  } catch (e) {}
+  return baseline;
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<'controller' | 'preview' | 'account' | 'admin' | 'flags' | 'install' | 'github'>('controller');
   const {
-    currentUser,
-    userProfile,
-    loading: authLoading,
-    isAdmin,
-    isRevoked,
-    signInWithGoogle,
-    signOut,
-    updateProfileData,
-    flushProfileSave,
-    fetchAllUsers,
-    setAccountStatus
+    accountSlug,
+    accountInfo,
+    accountLoading,
+    accountNotFound,
+    accountToken,
+    accountUnlocked,
+    isAccountRevoked,
+    unlockAccount,
+    lockAccount,
+    updateAccountBranding,
+    navigateToAccount,
+    navigateToHome,
+
+    adminStatus,
+    adminToken,
+    adminUnlocked,
+    claimAdminHub,
+    unlockAdminHub,
+    lockAdminHub,
+    changeAdminPasscode,
+    fetchAllAccounts,
+    createManagedAccount,
+    resetAccountPasscode,
+    setAccountStatus,
+    deleteManagedAccount
   } = useAuth();
 
-  // Master Admin State (kravoplatnumzofficial@gmail.com)
-  const [adminUsers, setAdminUsers] = useState<UserProfile[]>([]);
-  const [loadingAdminUsers, setLoadingAdminUsers] = useState(false);
+  // Admin Hub State (Passcode-Protected Multi-Account Manager)
+  const [adminAccounts, setAdminAccounts] = useState<ManagedAccount[]>([]);
+  const [loadingAdminAccounts, setLoadingAdminAccounts] = useState(false);
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
-  const [revokingUser, setRevokingUser] = useState<UserProfile | null>(null);
+  const [revokingAccount, setRevokingAccount] = useState<ManagedAccount | null>(null);
   const [revocationReason, setRevocationReason] = useState('');
-  const [actionProcessingUid, setActionProcessingUid] = useState<string | null>(null);
+  const [actionProcessingSlug, setActionProcessingSlug] = useState<string | null>(null);
+  const [resettingAccount, setResettingAccount] = useState<ManagedAccount | null>(null);
+  const [resetPasscodeInput, setResetPasscodeInput] = useState('');
+  const [showResetPass, setShowResetPass] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState<ManagedAccount | null>(null);
+
+  // Admin Passcode Gate & Setup States
+  const [adminPassInput, setAdminPassInput] = useState('');
+  const [showAdminPass, setShowAdminPass] = useState(false);
+  const [adminClaimInput, setAdminClaimInput] = useState('');
+  const [adminClaimConfirm, setAdminClaimConfirm] = useState('');
+  const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
+  const [adminAuthBusy, setAdminAuthBusy] = useState(false);
+
+  // Change Admin Passcode Modal States
+  const [showChangeAdminModal, setShowChangeAdminModal] = useState(false);
+  const [currentAdminPassInput, setCurrentAdminPassInput] = useState('');
+  const [newAdminPassInput, setNewAdminPassInput] = useState('');
+  const [changeAdminBusy, setChangeAdminBusy] = useState(false);
+  const [changeAdminError, setChangeAdminError] = useState<string | null>(null);
+
+  // Create Account Form States
+  const [newAccName, setNewAccName] = useState('');
+  const [newAccSlug, setNewAccSlug] = useState('');
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
+  const [newAccPasscode, setNewAccPasscode] = useState('');
+  const [showNewAccPass, setShowNewAccPass] = useState(false);
+  const [newAccBrand, setNewAccBrand] = useState('');
+  const [newAccVenue, setNewAccVenue] = useState('');
+  const [newAccTheme, setNewAccTheme] = useState<OverlayThemePreset>('royal');
+  const [creatingAccount, setCreatingAccount] = useState(false);
+  const [createAccError, setCreateAccError] = useState<string | null>(null);
+  const [createdCreds, setCreatedCreds] = useState<{
+    displayName: string;
+    slug: string;
+    passcode: string;
+    brandName: string;
+    actionLabel: string;
+  } | null>(null);
+
+  // /u/<slug> Account Portal Passcode Gate States
+  const [portalPassInput, setPortalPassInput] = useState('');
+  const [showPortalPass, setShowPortalPass] = useState(false);
+  const [portalAuthError, setPortalAuthError] = useState<string | null>(null);
+  const [portalUnlocking, setPortalUnlocking] = useState(false);
+
+  // Branding save busy state (for /u/<slug> channel branding persistence)
+  const [savingBranding, setSavingBranding] = useState(false);
 
   // PWA Install Hook
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
-  // Core state initialized from permanent localStorage, retaining last entered details
-  const [state, setState] = useState<ScoreState>(() => {
-    try {
-      const saved = localStorage.getItem('platnumz-scoreboard-state');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') {
-          const parsedTime = Number(parsed.updatedAt) || 0;
-          return {
-            name1: 'PLAYER 1',
-            name2: 'PLAYER 2',
-            flag1: '🇿🇼',
-            flag2: '🇿🇼',
-            score1: 0,
-            score2: 0,
-            br1: 0,
-            br2: 0,
-            appleRed1: 0,
-            appleGreen1: 0,
-            appleRed2: 0,
-            appleGreen2: 0,
-            raceTo: 5,
-            matchType: parsed.matchType || parsed.tournament || 'CHALLENGE MATCH',
-            tournament: parsed.tournament || parsed.matchType || 'CHALLENGE MATCH',
-            venue: 'HARARE, ZIMBABWE',
-            pot: '$500',
-            showPot: true,
-            brand: 'KRAVO PLATNUMZ OFFICIAL',
-            room: 'platnumz-live-match',
-            overlayPosition: 'bottom',
-            overlayTheme: 'royal',
-            winnerBannerStyle: 'popup',
-            activeShooter: 0,
-            timeoutPlayer: 0,
-            timeoutStartedAt: 0,
-            timeoutDurationSec: 300,
-            nameBold1: true,
-            nameBold2: true,
-            ...parsed,
-            updatedAt: parsedTime > 1 ? parsedTime : (parsed.name1 && parsed.name1 !== 'PLAYER 1' ? Date.now() : 1)
-          };
-        }
-      }
-    } catch (e) {}
-
-    // Factory baseline if brand new installation
-    return {
-      name1: 'PLAYER 1',
-      name2: 'PLAYER 2',
-      nameBold1: true,
-      nameBold2: true,
-      flag1: '🇿🇼',
-      flag2: '🇿🇼',
-      score1: 0,
-      score2: 0,
-      br1: 0,
-      br2: 0,
-      appleRed1: 0,
-      appleGreen1: 0,
-      appleRed2: 0,
-      appleGreen2: 0,
-      raceTo: 5,
-      matchType: 'CHALLENGE MATCH',
-      tournament: 'CHALLENGE MATCH',
-      venue: 'HARARE, ZIMBABWE',
-      pot: '$500',
-      showPot: true,
-      brand: 'KRAVO PLATNUMZ OFFICIAL',
-      room: 'platnumz-live-match',
-      overlayPosition: 'bottom',
-      overlayTheme: 'royal',
-      winnerBannerStyle: 'popup',
-      activeShooter: 0,
-      timeoutPlayer: 0,
-      timeoutStartedAt: 0,
-      timeoutDurationSec: 300,
-      updatedAt: 1
-    };
-  });
+  // Core state initialized from localStorage (isolated per /u/<slug> when on an account URL)
+  const [state, setState] = useState<ScoreState>(() => loadInitialStateForSlug(parseAccountSlugFromLocation()));
 
   const [timeoutNowMs, setTimeoutNowMs] = useState<number>(() => Date.now());
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -233,6 +291,10 @@ export default function App() {
   // Post-match summary report modal state
   const [showMatchReportModal, setShowMatchReportModal] = useState(false);
   const hasAutoOpenedReportRef = useRef(false);
+
+  // Live OBS Preview simulator refresh & loading state
+  const [previewReloadKey, setPreviewReloadKey] = useState(0);
+  const [previewLoaded, setPreviewLoaded] = useState(false);
 
   // Git state
   const [githubToken, setGithubToken] = useState('');
@@ -279,56 +341,264 @@ export default function App() {
     );
   };
 
-  // Master Admin functions
-  const loadUsersForAdmin = useCallback(async () => {
-    if (!isAdmin) return;
-    setLoadingAdminUsers(true);
-    try {
-      const users = await fetchAllUsers();
-      setAdminUsers(users);
-    } catch (err: any) {
-      showToast('Error loading accounts: ' + (err.message || 'Permission denied'));
-    } finally {
-      setLoadingAdminUsers(false);
+  const slugifyAccountName = (val: string) => {
+    return val
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 36);
+  };
+
+  const generateRandomPasscode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = new Uint8Array(8);
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
     }
-  }, [isAdmin, fetchAllUsers]);
+    let out = '';
+    for (let i = 0; i < 8; i++) {
+      out += chars[bytes[i] % chars.length];
+    }
+    return `${out.slice(0, 4)}-${out.slice(4)}`;
+  };
+
+  // Ensure restricted tabs aren't active inside isolated /u/<slug> portals
+  useEffect(() => {
+    if (accountSlug && (activeTab === 'admin' || activeTab === 'github')) {
+      setActiveTab('controller');
+    }
+  }, [accountSlug, activeTab]);
+
+  // Admin Hub Functions
+  const loadAccountsForAdmin = useCallback(async () => {
+    if (!adminUnlocked) return;
+    setLoadingAdminAccounts(true);
+    try {
+      const accounts = await fetchAllAccounts();
+      setAdminAccounts(accounts);
+    } catch (err: any) {
+      showToast('Error loading accounts: ' + (err.message || 'Unauthorized'));
+    } finally {
+      setLoadingAdminAccounts(false);
+    }
+  }, [adminUnlocked, fetchAllAccounts]);
 
   useEffect(() => {
-    if (activeTab === 'admin' && isAdmin) {
-      loadUsersForAdmin();
+    if (activeTab === 'admin' && adminUnlocked && !accountSlug) {
+      loadAccountsForAdmin();
     }
-  }, [activeTab, isAdmin, loadUsersForAdmin]);
+  }, [activeTab, adminUnlocked, accountSlug, loadAccountsForAdmin]);
 
-  const handleConfirmRevoke = async () => {
-    if (!revokingUser) return;
-    setActionProcessingUid(revokingUser.uid);
+  const handleClaimAdminHub = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminAuthError(null);
+    if (adminClaimInput.trim().length < 6) {
+      setAdminAuthError('Admin passcode must be at least 6 characters.');
+      return;
+    }
+    if (adminClaimInput !== adminClaimConfirm) {
+      setAdminAuthError('Passcodes do not match.');
+      return;
+    }
+    setAdminAuthBusy(true);
     try {
-      await setAccountStatus(
-        revokingUser.uid,
-        'revoked',
-        revocationReason.trim() || 'Access revoked by administrator'
-      );
-      showToast(`Access revoked for ${revokingUser.displayName || revokingUser.email}`);
-      setRevokingUser(null);
-      setRevocationReason('');
-      await loadUsersForAdmin();
+      await claimAdminHub(adminClaimInput);
+      setAdminClaimInput('');
+      setAdminClaimConfirm('');
+      showToast('Admin Hub claimed & unlocked!');
     } catch (err: any) {
-      showToast('Failed to revoke access: ' + (err.message || 'Error'));
+      setAdminAuthError(err.message || 'Failed to claim Admin Hub.');
     } finally {
-      setActionProcessingUid(null);
+      setAdminAuthBusy(false);
     }
   };
 
-  const handleRestoreAccess = async (targetUser: UserProfile) => {
-    setActionProcessingUid(targetUser.uid);
+  const handleUnlockAdminHub = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminAuthError(null);
+    if (!adminPassInput.trim()) {
+      setAdminAuthError('Please enter your admin passcode.');
+      return;
+    }
+    setAdminAuthBusy(true);
     try {
-      await setAccountStatus(targetUser.uid, 'active');
-      showToast(`Access restored for ${targetUser.displayName || targetUser.email}`);
-      await loadUsersForAdmin();
+      await unlockAdminHub(adminPassInput);
+      setAdminPassInput('');
+      showToast('Admin Hub unlocked');
+    } catch (err: any) {
+      setAdminAuthError(err.message || 'Incorrect passcode.');
+    } finally {
+      setAdminAuthBusy(false);
+    }
+  };
+
+  const handleChangeAdminPasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangeAdminError(null);
+    if (newAdminPassInput.trim().length < 6) {
+      setChangeAdminError('New admin passcode must be at least 6 characters.');
+      return;
+    }
+    setChangeAdminBusy(true);
+    try {
+      await changeAdminPasscode(currentAdminPassInput, newAdminPassInput);
+      setCurrentAdminPassInput('');
+      setNewAdminPassInput('');
+      setShowChangeAdminModal(false);
+      showToast('Admin Hub passcode updated!');
+    } catch (err: any) {
+      setChangeAdminError(err.message || 'Failed to update admin passcode.');
+    } finally {
+      setChangeAdminBusy(false);
+    }
+  };
+
+  const handleCreateAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateAccError(null);
+    const cleanName = newAccName.trim();
+    const cleanSlug = (newAccSlug || slugifyAccountName(cleanName)).trim().toLowerCase();
+    const cleanPass = newAccPasscode.trim();
+    if (!cleanName) {
+      setCreateAccError('Please enter the operator / club name.');
+      return;
+    }
+    if (!/^[a-z0-9][a-z0-9_-]{1,47}$/.test(cleanSlug)) {
+      setCreateAccError('URL slug must be 2–48 chars (lowercase letters, numbers, hyphens, underscores).');
+      return;
+    }
+    if (cleanPass.length < 4) {
+      setCreateAccError('Account passcode must be at least 4 characters.');
+      return;
+    }
+
+    setCreatingAccount(true);
+    try {
+      const created = await createManagedAccount({
+        displayName: cleanName,
+        slug: cleanSlug,
+        passcode: cleanPass,
+        brandName: newAccBrand.trim() || cleanName.toUpperCase(),
+        defaultVenue: newAccVenue.trim() || 'HARARE, ZIMBABWE',
+        overlayTheme: newAccTheme
+      });
+      setCreatedCreds({
+        displayName: created.displayName,
+        slug: created.slug,
+        passcode: cleanPass,
+        brandName: created.brandName,
+        actionLabel: 'Account Created'
+      });
+      setNewAccName('');
+      setNewAccSlug('');
+      setSlugManuallyEdited(false);
+      setNewAccPasscode('');
+      setNewAccBrand('');
+      setNewAccVenue('');
+      showToast(`Created /u/${created.slug}`);
+      await loadAccountsForAdmin();
+    } catch (err: any) {
+      setCreateAccError(err.message || 'Failed to create account.');
+    } finally {
+      setCreatingAccount(false);
+    }
+  };
+
+  const handleConfirmResetPasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resettingAccount) return;
+    if (resetPasscodeInput.trim().length < 4) {
+      showToast('Passcode must be at least 4 characters');
+      return;
+    }
+    setActionProcessingSlug(resettingAccount.slug);
+    try {
+      const updated = await resetAccountPasscode(resettingAccount.slug, resetPasscodeInput.trim());
+      setCreatedCreds({
+        displayName: updated.displayName,
+        slug: updated.slug,
+        passcode: resetPasscodeInput.trim(),
+        brandName: updated.brandName,
+        actionLabel: 'Passcode Updated'
+      });
+      showToast(`Updated passcode for /u/${updated.slug}`);
+      setResettingAccount(null);
+      setResetPasscodeInput('');
+      await loadAccountsForAdmin();
+    } catch (err: any) {
+      showToast('Failed to reset passcode: ' + (err.message || 'Error'));
+    } finally {
+      setActionProcessingSlug(null);
+    }
+  };
+
+  const handleConfirmRevoke = async () => {
+    if (!revokingAccount) return;
+    setActionProcessingSlug(revokingAccount.slug);
+    try {
+      await setAccountStatus(
+        revokingAccount.slug,
+        'revoked',
+        revocationReason.trim() || 'Access revoked by administrator'
+      );
+      showToast(`Access revoked for /u/${revokingAccount.slug}`);
+      setRevokingAccount(null);
+      setRevocationReason('');
+      await loadAccountsForAdmin();
+    } catch (err: any) {
+      showToast('Failed to revoke access: ' + (err.message || 'Error'));
+    } finally {
+      setActionProcessingSlug(null);
+    }
+  };
+
+  const handleRestoreAccess = async (targetAcc: ManagedAccount) => {
+    setActionProcessingSlug(targetAcc.slug);
+    try {
+      await setAccountStatus(targetAcc.slug, 'active');
+      showToast(`Access restored for /u/${targetAcc.slug}`);
+      await loadAccountsForAdmin();
     } catch (err: any) {
       showToast('Failed to restore access: ' + (err.message || 'Error'));
     } finally {
-      setActionProcessingUid(null);
+      setActionProcessingSlug(null);
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!deletingAccount) return;
+    setActionProcessingSlug(deletingAccount.slug);
+    try {
+      await deleteManagedAccount(deletingAccount.slug);
+      showToast(`Deleted account /u/${deletingAccount.slug}`);
+      if (createdCreds?.slug === deletingAccount.slug) setCreatedCreds(null);
+      setDeletingAccount(null);
+      await loadAccountsForAdmin();
+    } catch (err: any) {
+      showToast('Failed to delete account: ' + (err.message || 'Error'));
+    } finally {
+      setActionProcessingSlug(null);
+    }
+  };
+
+  const handleUnlockPortal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPortalAuthError(null);
+    if (!portalPassInput.trim()) {
+      setPortalAuthError('Please enter your assigned passcode.');
+      return;
+    }
+    setPortalUnlocking(true);
+    try {
+      await unlockAccount(portalPassInput.trim());
+      setPortalPassInput('');
+      showToast('Scoreboard unlocked!');
+    } catch (err: any) {
+      setPortalAuthError(err.message || 'Incorrect passcode.');
+    } finally {
+      setPortalUnlocking(false);
     }
   };
 
@@ -409,9 +679,22 @@ export default function App() {
   }, [soundEnabled, getAudioContext]);
 
   const syncEngineRef = useRef<RealtimeSyncEngine | null>(null);
+  const prevAccountSlugRef = useRef<string | null>(accountSlug);
 
-  // Initialize Universal Real-Time Sync Engine (Same-Origin WS + Cloud Firestore + MQTT + BroadcastChannel + LocalStorage)
+  // Initialize / re-scope Real-Time Sync Engine whenever navigating between / and /u/<slug>
   useEffect(() => {
+    let targetRoom = latestStateRef.current.room || 'platnumz-live-match';
+    if (prevAccountSlugRef.current !== accountSlug) {
+      prevAccountSlugRef.current = accountSlug;
+      const nextInitial = loadInitialStateForSlug(accountSlug);
+      latestStateRef.current = nextInitial;
+      setState(nextInitial);
+      targetRoom = nextInitial.room;
+    } else if (accountSlug) {
+      targetRoom = accountSlug;
+    }
+
+    const activeToken = accountSlug ? accountToken : adminToken;
     const engine = new RealtimeSyncEngine({
       onStateReceived: (remoteState) => {
         const remoteTime = Number(remoteState.updatedAt) || 0;
@@ -419,7 +702,6 @@ export default function App() {
         setState((prev) => {
           const localTime = Number(prev.updatedAt) || 0;
           if (!isForceReset) {
-            // Never overwrite an active match with default baseline placeholder (<= 1)
             if (localTime > 1 && remoteTime <= 1) {
               queueMicrotask(() => engine.reconcileStaleRemote(prev));
               return prev;
@@ -437,15 +719,20 @@ export default function App() {
               ? remoteTime
               : localTime;
           engine.notifyRemoteTime(nextTime);
-          const merged = { ...prev, ...cleanRemote, updatedAt: nextTime };
+          const merged = {
+            ...prev,
+            ...cleanRemote,
+            room: accountSlug || cleanRemote.room || prev.room,
+            updatedAt: nextTime
+          };
           try {
             const serialized = JSON.stringify(merged);
-            localStorage.setItem('platnumz-scoreboard-state', serialized);
+            if (!accountSlug) {
+              localStorage.setItem('platnumz-scoreboard-state', serialized);
+              sessionStorage.setItem('platnumz-scoreboard-state', serialized);
+            }
             if (merged.room) {
               localStorage.setItem(`platnumz_state_${merged.room}`, serialized);
-            }
-            sessionStorage.setItem('platnumz-scoreboard-state', serialized);
-            if (merged.room) {
               sessionStorage.setItem(`platnumz_state_${merged.room}`, serialized);
             }
           } catch (e) {}
@@ -458,16 +745,27 @@ export default function App() {
       onSyncError: (msg) => {
         showToast(msg);
       },
-      initialSyncMode: syncMode
+      initialSyncMode: syncMode,
+      authToken: activeToken,
+      isolatedRoom: accountSlug
     });
 
     syncEngineRef.current = engine;
-    engine.setRoom(state.room || 'platnumz-live-match');
+    engine.setRoom(targetRoom);
 
     return () => {
       engine.destroy();
+      if (syncEngineRef.current === engine) {
+        syncEngineRef.current = null;
+      }
     };
-  }, []);
+  }, [accountSlug]);
+
+  // Keep Bearer token synced cleanly in memory on the active SyncEngine
+  useEffect(() => {
+    const activeToken = accountSlug ? accountToken : adminToken;
+    syncEngineRef.current?.setAuthToken(activeToken);
+  }, [accountSlug, accountToken, adminToken]);
 
   // Update room in sync engine when changed
   useEffect(() => {
@@ -495,7 +793,11 @@ export default function App() {
     const isForceReset = cleanTarget.forceReset === true;
     delete cleanTarget.forceReset;
 
-    // Always advance monotonically past both local updatedAt and any remote lastSeenTime
+    // Force room isolation when operating an /u/<slug> account URL
+    if (accountSlug) {
+      cleanTarget.room = accountSlug;
+    }
+
     const minBase = Math.max(Number(cleanTarget.updatedAt) || 0, Number(latestStateRef.current.updatedAt) || 0);
     const nextTime = getNextTs(minBase);
 
@@ -504,19 +806,18 @@ export default function App() {
       ? { ...localSnapshot, forceReset: true }
       : localSnapshot;
 
-    // 1. ALWAYS update local React state AND localStorage/sessionStorage synchronously so refresh never loses edits
     latestStateRef.current = localSnapshot;
     setState(localSnapshot);
     pendingSyncStateRef.current = wirePayload;
 
     try {
       const serialized = JSON.stringify(localSnapshot);
-      localStorage.setItem('platnumz-scoreboard-state', serialized);
+      if (!accountSlug) {
+        localStorage.setItem('platnumz-scoreboard-state', serialized);
+        sessionStorage.setItem('platnumz-scoreboard-state', serialized);
+      }
       if (localSnapshot.room) {
         localStorage.setItem(`platnumz_state_${localSnapshot.room}`, serialized);
-      }
-      sessionStorage.setItem('platnumz-scoreboard-state', serialized);
-      if (localSnapshot.room) {
         sessionStorage.setItem(`platnumz_state_${localSnapshot.room}`, serialized);
       }
     } catch (e) {}
@@ -526,7 +827,6 @@ export default function App() {
         setSyncStatus('offline');
       }
 
-      // Publish via Realtime Engine (WS + Firestore + MQTT + BroadcastChannel + LocalStorage + API)
       if (syncEngineRef.current) {
         syncEngineRef.current.publish(targetState, isImmediate);
       }
@@ -540,7 +840,6 @@ export default function App() {
       }
       executeSync(wirePayload, true);
     } else {
-      // Debounce network writes for typing/erasing (180ms) while localStorage is already saved synchronously
       if (syncDebounceTimerRef.current) {
         clearTimeout(syncDebounceTimerRef.current);
       }
@@ -551,41 +850,17 @@ export default function App() {
         }
       }, debounceMs);
     }
-  }, [getNextTs, syncMode]);
+  }, [getNextTs, syncMode, accountSlug]);
 
-  // When user logs in with their personalized profile, adopt their personal channel ONLY if currently on generic default room
-  // Never overwrite user-edited brand/venue on refresh when already in their personal channel
+  // Apply managed account defaults (/u/<slug>) without clobbering an active match
   useEffect(() => {
-    if (!userProfile) return;
+    if (!accountInfo) return;
     const prev = latestStateRef.current;
-    const isOnDefaultRoom = !prev.room || prev.room === 'platnumz-live-match';
-    if (!isOnDefaultRoom) return;
-
-    const updatedRoom = userProfile.channelSlug;
-    if (!updatedRoom || updatedRoom === prev.room) return;
-
-    if (Number(prev.updatedAt) > 1) {
-      const updatedBrand =
-        (!prev.brand || prev.brand === 'KRAVO PLATNUMZ OFFICIAL') && userProfile.brandName
-          ? userProfile.brandName
-          : prev.brand;
-      const updatedVenue =
-        prev.venue === 'HARARE, ZIMBABWE' && userProfile.defaultVenue
-          ? userProfile.defaultVenue
-          : prev.venue;
-      const merged: ScoreState = {
-        ...prev,
-        room: updatedRoom,
-        brand: updatedBrand,
-        venue: updatedVenue,
-        updatedAt: getNextTs(prev.updatedAt)
-      };
-      syncState(merged, true);
-    } else {
-      // Check if we already have cached state for this personal channel in localStorage
+    const targetRoom = accountInfo.slug;
+    if (Number(prev.updatedAt) <= 1) {
       let cachedForRoom: Partial<ScoreState> | null = null;
       try {
-        const raw = localStorage.getItem(`platnumz_state_${updatedRoom}`);
+        const raw = localStorage.getItem(`platnumz_state_${targetRoom}`);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && Number(parsed.updatedAt) > 1) {
@@ -598,22 +873,27 @@ export default function App() {
         ? {
             ...prev,
             ...cachedForRoom,
-            room: updatedRoom
+            room: targetRoom
           }
         : {
             ...prev,
-            room: updatedRoom,
-            brand: userProfile.brandName || prev.brand,
-            venue: userProfile.defaultVenue || prev.venue,
+            room: targetRoom,
+            brand: accountInfo.brandName || prev.brand,
+            venue: accountInfo.defaultVenue || prev.venue,
+            overlayTheme: accountInfo.overlayTheme || prev.overlayTheme || 'royal',
             updatedAt: 1
           };
       latestStateRef.current = nextLocal;
       setState(nextLocal);
       try {
-        localStorage.setItem('platnumz-scoreboard-state', JSON.stringify(nextLocal));
+        localStorage.setItem(`platnumz_state_${targetRoom}`, JSON.stringify(nextLocal));
       } catch (e) {}
+    } else if (prev.room !== targetRoom) {
+      const nextLocal: ScoreState = { ...prev, room: targetRoom };
+      latestStateRef.current = nextLocal;
+      setState(nextLocal);
     }
-  }, [userProfile, getNextTs, syncState]);
+  }, [accountInfo]);
 
   const flushSync = useCallback((useBeacon: boolean = false) => {
     if (syncDebounceTimerRef.current) {
@@ -626,7 +906,9 @@ export default function App() {
       delete persisted.forceReset;
       try {
         const serialized = JSON.stringify(persisted);
-        localStorage.setItem('platnumz-scoreboard-state', serialized);
+        if (!accountSlug) {
+          localStorage.setItem('platnumz-scoreboard-state', serialized);
+        }
         if (persisted.room) {
           localStorage.setItem(`platnumz_state_${persisted.room}`, serialized);
         }
@@ -640,7 +922,7 @@ export default function App() {
     } else if (useBeacon && syncEngineRef.current) {
       syncEngineRef.current.flushPending(true);
     }
-  }, []);
+  }, [accountSlug]);
 
   // Flush any pending edits synchronously before page refresh / close / backgrounding
   useEffect(() => {
@@ -662,7 +944,7 @@ export default function App() {
 
   // Listen to incoming real-time updates from Server SSE & API with resilient auto-reconnect
   useEffect(() => {
-    const currentRoom = state.room || 'platnumz-live-match';
+    const currentRoom = accountSlug || state.room || 'platnumz-live-match';
     let disposed = false;
     let sse: EventSource | null = null;
     let sseReconnectTimer: NodeJS.Timeout | null = null;
@@ -674,7 +956,6 @@ export default function App() {
       setState((prev) => {
         const localTime = Number(prev.updatedAt) || 0;
         if (!isForceReset) {
-          // Never overwrite real local match with default baseline server state (<= 1)
           if (localTime > 1 && serverTime <= 1) {
             queueMicrotask(() => syncEngineRef.current?.reconcileStaleRemote(prev));
             return prev;
@@ -692,10 +973,17 @@ export default function App() {
             ? serverTime
             : localTime;
         syncEngineRef.current?.notifyRemoteTime(nextTime);
-        const merged = { ...prev, ...cleanRemote, updatedAt: nextTime };
+        const merged = {
+          ...prev,
+          ...cleanRemote,
+          room: accountSlug || cleanRemote.room || prev.room,
+          updatedAt: nextTime
+        };
         try {
           const serialized = JSON.stringify(merged);
-          localStorage.setItem('platnumz-scoreboard-state', serialized);
+          if (!accountSlug) {
+            localStorage.setItem('platnumz-scoreboard-state', serialized);
+          }
           if (merged.room) {
             localStorage.setItem(`platnumz_state_${merged.room}`, serialized);
           }
@@ -795,6 +1083,7 @@ export default function App() {
   // Keyboard hotkeys
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (accountSlug && !accountUnlocked) return;
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) return;
 
       const k = e.key.toUpperCase();
@@ -1199,7 +1488,7 @@ export default function App() {
         if (data.success && data.files[filename]) {
           let content = data.files[filename] as string;
           if (filename === 'overlay.html') {
-            const activeRoom = (state.room || userProfile?.channelSlug || 'platnumz-live-match')
+            const activeRoom = (accountSlug || state.room || 'platnumz-live-match')
               .replace(/[^a-zA-Z0-9_-]/g, '')
               .slice(0, 64) || 'platnumz-live-match';
             content = content.replace(
@@ -1323,6 +1612,154 @@ Generated on: ${new Date().toLocaleString()}`;
     const matchesRegion = selectedRegion === 'All' || c.region === selectedRegion;
     return matchesSearch && matchesRegion;
   });
+
+  // Dedicated /u/<slug> Passcode Gate (renders when visiting a created operator account URL before unlock)
+  if (accountSlug && !accountUnlocked) {
+    return (
+      <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col items-center justify-center p-4 font-sans select-none">
+        {toastMessage && (
+          <div className="fixed top-3 right-3 left-3 sm:left-auto z-50 bg-amber-400 text-slate-950 font-black px-4 py-2.5 rounded-lg shadow-2xl flex items-center justify-center sm:justify-start gap-2 text-xs sm:text-sm">
+            <Check className="w-4 h-4 shrink-0" />
+            <span className="truncate">{toastMessage}</span>
+          </div>
+        )}
+
+        <div className="w-full max-w-md bg-slate-900/95 border border-slate-800 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5">
+          <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-400 to-amber-500 flex items-center justify-center font-display font-extrabold text-slate-950 text-xl shadow-lg shrink-0">
+              P
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-amber-400">
+                /u/{accountSlug}
+              </div>
+              <h1 className="font-display text-lg font-extrabold text-white truncate">
+                {accountInfo?.brandName || accountInfo?.displayName || 'PLATNUMZ SCOREBOARD'}
+              </h1>
+            </div>
+          </div>
+
+          {accountLoading ? (
+            <div className="py-10 text-center space-y-3 text-slate-400">
+              <RefreshCw className="w-6 h-6 animate-spin mx-auto text-amber-400" />
+              <p className="text-xs font-semibold">Loading operator portal…</p>
+            </div>
+          ) : accountNotFound ? (
+            <div className="space-y-4 text-center py-4">
+              <div className="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center mx-auto text-slate-400">
+                <AlertTriangle className="w-6 h-6 text-amber-400" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-base font-black text-white">Account Link Not Found</h2>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  No scoreboard account exists at <span className="font-mono text-slate-200">/u/{accountSlug}</span>. Check the URL with your administrator.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={navigateToHome}
+                className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition"
+              >
+                Go to Main Controller
+              </button>
+            </div>
+          ) : isAccountRevoked ? (
+            <div className="space-y-4 py-2">
+              <div className="bg-red-950/60 border border-red-500/60 rounded-xl p-4 flex items-start gap-3">
+                <ShieldAlert className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
+                <div>
+                  <h2 className="text-sm font-black text-white uppercase tracking-wide">
+                    Access Suspended
+                  </h2>
+                  <p className="text-xs text-red-200 mt-1 leading-relaxed">
+                    Broadcasting access for <span className="font-mono font-bold">/u/{accountSlug}</span> has been revoked by the administrator.
+                  </p>
+                  {accountInfo?.revokedReason && (
+                    <p className="text-xs text-red-300 mt-2 font-semibold">
+                      Note: "{accountInfo.revokedReason}"
+                    </p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={navigateToHome}
+                className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700 transition"
+              >
+                Return to Home
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleUnlockPortal} className="space-y-4">
+              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-1">
+                <div className="text-xs font-black text-white flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Enter Passcode to Open Controller</span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Operator: <strong className="text-slate-200">{accountInfo?.displayName}</strong> · OBS Room:{' '}
+                  <span className="font-mono text-amber-300">{accountInfo?.slug}</span>
+                </p>
+              </div>
+
+              <div>
+                <label className="text-xs uppercase font-bold text-slate-300 block mb-1.5">
+                  Account Passcode
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPortalPass ? 'text' : 'password'}
+                    autoFocus
+                    value={portalPassInput}
+                    onChange={(e) => {
+                      setPortalPassInput(e.target.value);
+                      if (portalAuthError) setPortalAuthError(null);
+                    }}
+                    placeholder="Enter passcode..."
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5 text-white font-mono text-sm outline-none focus:border-amber-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPortalPass((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
+                    title={showPortalPass ? 'Hide passcode' : 'Show passcode'}
+                  >
+                    {showPortalPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {portalAuthError && (
+                <div className="bg-red-950/60 border border-red-500/50 rounded-xl px-3 py-2 text-xs text-red-200 font-semibold">
+                  {portalAuthError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={portalUnlocking}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-60"
+              >
+                {portalUnlocking ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Unlock className="w-4 h-4" />}
+                <span>{portalUnlocking ? 'Verifying…' : 'Unlock Scoreboard Controller'}</span>
+              </button>
+
+              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500">
+                <span>OBS Overlay stays synced automatically</span>
+                <button
+                  type="button"
+                  onClick={navigateToHome}
+                  className="text-slate-400 hover:text-amber-300 font-semibold transition"
+                >
+                  Main Hub →
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col font-sans select-none overflow-x-hidden">
@@ -1782,37 +2219,42 @@ Generated on: ${new Date().toLocaleString()}`;
               {isMatchConcluded && '🏆'}
             </button>
 
-            {/* User Profile / Login Button */}
-            {currentUser ? (
+            {/* Account Portal Badge (when on /u/<slug>) OR Admin Quick Badge (when unlocked on /) */}
+            {accountSlug && accountInfo ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('account')}
+                  className="min-h-[36px] sm:min-h-0 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 text-xs font-bold transition"
+                  title={`Dedicated Account: /u/${accountInfo.slug}`}
+                >
+                  <Key className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline truncate max-w-[120px]">{accountInfo.displayName}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    lockAccount();
+                    showToast('Controller locked');
+                  }}
+                  className="min-h-[36px] sm:min-h-0 flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition"
+                  title="Lock this account controller"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Lock</span>
+                </button>
+              </div>
+            ) : adminUnlocked ? (
               <button
-                onClick={() => setActiveTab('account')}
-                className="min-h-[36px] sm:min-h-0 flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition"
-                title="Account & Branding Settings"
+                type="button"
+                onClick={() => setActiveTab('admin')}
+                className="min-h-[36px] sm:min-h-0 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-rose-200 text-xs font-bold transition"
+                title="Admin Hub Unlocked"
               >
-                {currentUser.photoURL ? (
-                  <img src={currentUser.photoURL} alt="User" className="w-5 h-5 rounded-full object-cover border border-slate-500" />
-                ) : (
-                  <User className="w-3.5 h-3.5 text-slate-300" />
-                )}
-                <span className="hidden sm:inline truncate max-w-[110px]">{userProfile?.brandName || currentUser.displayName || 'My Profile'}</span>
+                <ShieldCheck className="w-3.5 h-3.5 text-rose-400" />
+                <span className="hidden sm:inline">Admin Active</span>
               </button>
-            ) : (
-              <button
-                onClick={async () => {
-                  try {
-                    await signInWithGoogle();
-                    showToast('Welcome! Signed in with Google');
-                  } catch (e: any) {
-                    showToast('Sign-in cancelled or failed');
-                  }
-                }}
-                className="min-h-[36px] sm:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-950 font-bold text-xs shadow-sm transition active:scale-95"
-                title="Sign in with Google to personalize your branding"
-              >
-                <LogIn className="w-3.5 h-3.5 text-slate-950" />
-                <span>Login</span>
-              </button>
-            )}
+            ) : null}
 
             {/* Sound toggle */}
             <button
@@ -1862,10 +2304,10 @@ Generated on: ${new Date().toLocaleString()}`;
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
             }`}
           >
-            <Sliders className="w-3.5 h-3.5" /> Branding & Account {currentUser ? '✨' : ''}
+            <Sliders className="w-3.5 h-3.5" /> Channel &amp; Branding
           </button>
 
-          {isAdmin && (
+          {!accountSlug && (
             <button
               onClick={() => setActiveTab('admin')}
               className={`whitespace-nowrap shrink-0 min-h-[38px] sm:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
@@ -1874,7 +2316,7 @@ Generated on: ${new Date().toLocaleString()}`;
                   : 'text-rose-400 hover:text-white hover:bg-rose-950/60 border border-rose-500/30'
               }`}
             >
-              <Shield className="w-3.5 h-3.5 text-rose-400" /> Admin Hub 👑
+              <Shield className="w-3.5 h-3.5 text-rose-400" /> Admin Hub
             </button>
           )}
 
@@ -1897,19 +2339,21 @@ Generated on: ${new Date().toLocaleString()}`;
                 : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
             }`}
           >
-            <Monitor className="w-3.5 h-3.5" /> Standalone & Linux Mint
+            <Monitor className="w-3.5 h-3.5" /> Standalone &amp; Linux Mint
           </button>
 
-          <button
-            onClick={() => setActiveTab('github')}
-            className={`whitespace-nowrap shrink-0 min-h-[38px] sm:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-              activeTab === 'github'
-                ? 'bg-amber-400 text-slate-950 font-black shadow'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-            }`}
-          >
-            <Github className="w-3.5 h-3.5" /> GitHub Sync
-          </button>
+          {!accountSlug && (
+            <button
+              onClick={() => setActiveTab('github')}
+              className={`whitespace-nowrap shrink-0 min-h-[38px] sm:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                activeTab === 'github'
+                  ? 'bg-amber-400 text-slate-950 font-black shadow'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+            >
+              <Github className="w-3.5 h-3.5" /> GitHub Sync
+            </button>
+          )}
         </div>
       </nav>
 
@@ -1917,7 +2361,7 @@ Generated on: ${new Date().toLocaleString()}`;
       <main className="flex-1 max-w-4xl w-full mx-auto p-3 sm:p-4 space-y-3.5">
 
         {/* REVOKED ACCESS WARNING BANNER */}
-        {isRevoked && (
+        {isAccountRevoked && (
           <div className="bg-gradient-to-r from-red-950 via-rose-950 to-red-950 border-2 border-red-500 rounded-2xl p-4 shadow-2xl flex items-start sm:items-center gap-3.5 text-red-100 animate-in fade-in">
             <div className="w-10 h-10 rounded-xl bg-red-600 flex items-center justify-center text-white font-black shadow-lg shadow-red-600/40 shrink-0">
               <ShieldAlert className="w-6 h-6 text-white" />
@@ -1927,14 +2371,11 @@ Generated on: ${new Date().toLocaleString()}`;
                 <span className="text-[10px] bg-red-500 text-white font-black px-2 py-0.5 rounded-full uppercase tracking-wider">
                   BROADCAST ACCESS SUSPENDED
                 </span>
-                <span className="text-xs text-red-300 font-bold">
-                  Action taken by Master Admin ({ADMIN_EMAIL})
-                </span>
               </div>
               <p className="text-xs text-red-200 mt-1 leading-relaxed">
-                Your channel publishing privileges have been revoked by the administrator. Contact {ADMIN_EMAIL} to request access reinstatement.
-                {userProfile?.revokedReason ? (
-                  <span className="font-semibold block text-red-300 mt-0.5">Reason: "{userProfile.revokedReason}"</span>
+                Publishing privileges for this account URL have been suspended by the administrator.
+                {accountInfo?.revokedReason ? (
+                  <span className="font-semibold block text-red-300 mt-0.5">Reason: "{accountInfo.revokedReason}"</span>
                 ) : null}
               </p>
             </div>
@@ -3010,6 +3451,17 @@ Generated on: ${new Date().toLocaleString()}`;
 
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewLoaded(false);
+                    setPreviewReloadKey((k) => k + 1);
+                  }}
+                  className="flex-1 sm:flex-initial justify-center min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-700 transition"
+                  title="Reload live OBS overlay preview"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${!previewLoaded ? 'animate-spin text-amber-400' : ''}`} /> Refresh
+                </button>
+                <button
                   onClick={() => downloadFile('overlay.html')}
                   className="flex-1 sm:flex-initial justify-center min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow"
                   title="Download standalone overlay.html pre-linked to your channel for OBS Studio Local File mode"
@@ -3025,615 +3477,1242 @@ Generated on: ${new Date().toLocaleString()}`;
                 >
                   <Copy className="w-3.5 h-3.5" /> Copy OBS URL
                 </button>
-                <button
-                  onClick={() => window.open(overlayUrl, '_blank')}
+                <a
+                  href={overlayUrl}
+                  target="_blank"
+                  rel="noreferrer"
                   className="flex-1 sm:flex-initial justify-center min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold flex items-center gap-1.5 border border-slate-700"
                 >
                   <ExternalLink className="w-3.5 h-3.5" /> Open Direct Overlay
-                </button>
+                </a>
               </div>
             </div>
 
             {isDevPreviewOrigin && (
               <div className="bg-amber-500/10 border border-amber-400/40 rounded-xl px-4 py-3 text-xs text-amber-200 leading-relaxed">
-                <strong className="text-amber-300">OBS Studio Note:</strong> Because the <span className="font-mono">ais-dev</span> preview URL requires your Google login, OBS Browser Source cannot open the copied URL directly. Click <strong className="text-white">Download OBS File</strong> above and add the downloaded <span className="font-mono">overlay.html</span> in OBS using <strong className="text-white">Local file</strong> (already locked to channel <span className="font-mono text-amber-300">{state.room}</span>).
+                <strong className="text-amber-300">OBS Studio Note:</strong> The <span className="font-mono">ais-dev</span> preview URL is private to this workspace. Click <strong className="text-white">Download OBS File</strong> above and add the downloaded <span className="font-mono">overlay.html</span> in OBS using <strong className="text-white">Local file</strong> (already locked to channel <span className="font-mono text-amber-300">{state.room}</span>), or copy the URL from the shared/deployed app.
               </div>
             )}
 
             {/* Responsive Broadcast Simulator Frame */}
-            <div className="relative rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-[#030914] min-h-[300px] sm:min-h-0 sm:aspect-video w-full flex flex-col justify-end">
+            <div className="relative rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl bg-[#030914] bg-[radial-gradient(circle_at_50%_35%,rgba(14,56,130,0.38)_0%,rgba(3,9,20,0.96)_75%)] h-[320px] sm:h-auto sm:aspect-video w-full">
+              {!previewLoaded && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-400">
+                    <RefreshCw className="w-4 h-4 animate-spin text-amber-400" />
+                    <span>Loading OBS Overlay Simulator…</span>
+                  </div>
+                </div>
+              )}
               <iframe
-                src={`/overlay.html?room=${encodeURIComponent(state.room)}`}
+                key={`${previewReloadKey}-${accountSlug || state.room || 'platnumz-live-match'}`}
+                src={`/overlay.html?room=${encodeURIComponent(accountSlug || state.room || 'platnumz-live-match')}`}
                 title="OBS Overlay Preview"
-                className="w-full h-[300px] sm:h-full border-none bg-transparent"
+                onLoad={() => setPreviewLoaded(true)}
+                className="relative z-10 block w-full h-full sm:absolute sm:inset-0 border-none bg-transparent"
               />
             </div>
           </div>
         )}
 
-        {/* TAB: BRANDING & ACCOUNT PERSONALIZATION */}
+        {/* TAB: CHANNEL & BRANDING (Zero Login Required) */}
         {activeTab === 'account' && (
           <div className="max-w-3xl mx-auto space-y-5">
-            {currentUser ? (
-              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-6 shadow-2xl">
-                {/* User Header Profile */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
-                  <div className="flex items-center gap-3.5">
-                    {currentUser.photoURL ? (
-                      <img src={currentUser.photoURL} alt="Avatar" className="w-14 h-14 rounded-2xl object-cover border-2 border-amber-400 shadow-lg" />
-                    ) : (
-                      <div className="w-14 h-14 rounded-2xl bg-amber-400 text-slate-950 font-black text-2xl flex items-center justify-center">
-                        {currentUser.displayName?.charAt(0) || 'U'}
-                      </div>
-                    )}
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base sm:text-lg font-black text-white">{currentUser.displayName || 'Kravo User'}</h3>
-                        {isAdmin ? (
-                          <span className="text-[10px] bg-rose-500/25 text-rose-300 border border-rose-500/40 px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 shadow-sm">
-                            <Shield className="w-3 h-3 text-rose-400" /> Master Admin
-                          </span>
-                        ) : isRevoked ? (
-                          <span className="text-[10px] bg-red-500/25 text-red-300 border border-red-500/40 px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 shadow-sm">
-                            <ShieldAlert className="w-3 h-3 text-red-400" /> Access Revoked
-                          </span>
-                        ) : (
-                          <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">
-                            Active Streamer
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-400 font-mono mt-0.5">{currentUser.email}</p>
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('admin')}
-                          className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-rose-600/30 hover:bg-rose-600/50 border border-rose-500/50 text-rose-200 text-xs font-bold transition active:scale-95"
-                        >
-                          <Shield className="w-3.5 h-3.5 text-rose-400" /> Open Admin Hub to Revoke / Manage Accounts
-                        </button>
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-6 shadow-2xl">
+              {/* Header Summary */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-slate-950 font-black text-xl flex items-center justify-center shadow-lg shrink-0">
+                    {(accountInfo?.displayName || state.brand || 'P').charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base sm:text-lg font-black text-white">
+                        {accountInfo ? accountInfo.displayName : 'Channel & Broadcast Branding'}
+                      </h3>
+                      {accountSlug ? (
+                        <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">
+                          Dedicated Portal
+                        </span>
+                      ) : (
+                        <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full font-bold">
+                          Main Controller
+                        </span>
                       )}
                     </div>
+                    <p className="text-xs text-slate-400 font-mono mt-0.5">
+                      {accountSlug ? `/u/${accountSlug}` : `Room: ${state.room || 'platnumz-live-match'}`}
+                    </p>
                   </div>
-
-                  <button
-                    onClick={async () => {
-                      await signOut();
-                      showToast('Logged out');
-                    }}
-                    className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-red-950/70 hover:text-red-300 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5"
-                  >
-                    <LogOut className="w-3.5 h-3.5" /> Sign Out
-                  </button>
                 </div>
 
-                {/* Personal OBS Stream Links Card */}
-                <div className="bg-gradient-to-br from-[#0c2044] to-slate-950 border border-blue-500/40 rounded-xl p-4 sm:p-5 space-y-3 shadow-lg">
+                {accountSlug ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      lockAccount();
+                      showToast('Portal locked');
+                    }}
+                    className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5"
+                  >
+                    <Lock className="w-3.5 h-3.5" /> Lock Controller
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('admin')}
+                    className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 border border-rose-500/40 text-rose-200 text-xs font-bold transition flex items-center gap-1.5"
+                  >
+                    <Shield className="w-3.5 h-3.5 text-rose-400" /> Admin Hub
+                  </button>
+                )}
+              </div>
+
+              {/* Dedicated Controller Link (when on /u/<slug>) */}
+              {accountSlug && (
+                <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Key className="w-4 h-4 text-amber-400" />
-                      <span className="text-xs font-black uppercase text-amber-300 tracking-wider">Your Permanent Personal OBS Browser Source</span>
-                    </div>
-                    <span className="text-[10px] bg-blue-500/20 text-blue-300 border border-blue-400/30 px-2 py-0.5 rounded-full font-mono">
-                      Isolated Channel
+                    <span className="text-xs font-black uppercase text-slate-200 tracking-wider flex items-center gap-2">
+                      <Link2 className="w-4 h-4 text-emerald-400" /> Dedicated Controller URL
                     </span>
+                    <span className="text-[10px] text-slate-400 font-mono">Passcode Protected</span>
                   </div>
-
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Paste this exact URL into OBS Studio as a Browser Source. Only your scoring dashboard controls this overlay, completely private from all other users:
-                  </p>
-
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                    <div className="flex-1 bg-slate-950/90 border border-slate-700/80 rounded-xl px-3 py-2 font-mono text-xs text-amber-300 truncate select-all">
-                      {typeof window !== 'undefined' ? `${window.location.origin}/overlay.html?room=${userProfile?.channelSlug || 'channel'}` : ''}
+                    <div className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 font-mono text-xs text-emerald-300 truncate select-all">
+                      {typeof window !== 'undefined' ? `${window.location.origin}/u/${accountSlug}` : `/u/${accountSlug}`}
                     </div>
                     <button
                       type="button"
                       onClick={() => {
-                        const url = `${window.location.origin}/overlay.html?room=${userProfile?.channelSlug || 'channel'}`;
+                        const url = `${window.location.origin}/u/${accountSlug}`;
                         navigator.clipboard.writeText(url);
-                        showToast('Copied Personal OBS URL!');
+                        showToast('Copied Controller URL!');
                       }}
-                      className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-md transition flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
+                      className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition flex items-center justify-center gap-1.5 shrink-0"
                     >
-                      <Copy className="w-3.5 h-3.5" /> Copy OBS Link
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => downloadFile('overlay.html')}
-                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-600 transition flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
-                    >
-                      <Download className="w-3.5 h-3.5" /> Download OBS File
+                      <Copy className="w-3.5 h-3.5" /> Copy Portal URL
                     </button>
                   </div>
-                  {isDevPreviewOrigin && (
-                    <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                      On the <span className="font-mono">ais-dev</span> preview URL, OBS cannot access the URL without Google Sign-In. Use <strong className="text-white">Download OBS File</strong> and select <strong className="text-white">Local file</strong> in OBS Studio Browser Source for instant phone/desktop sync.
-                    </p>
-                  )}
+                </div>
+              )}
+
+              {/* OBS Browser Source Card */}
+              <div className="bg-gradient-to-br from-[#0c2044] to-slate-950 border border-blue-500/40 rounded-xl p-4 sm:p-5 space-y-3 shadow-lg">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Key className="w-4 h-4 text-amber-400" />
+                    <span className="text-xs font-black uppercase text-amber-300 tracking-wider">OBS Studio Browser Source URL</span>
+                  </div>
+                  <span className="text-[10px] bg-blue-500/20 text-blue-300 border border-blue-400/30 px-2 py-0.5 rounded-full font-mono">
+                    Isolated Channel
+                  </span>
                 </div>
 
-                {/* Personalize Branding Settings Form */}
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                    <div className="flex items-center gap-2">
-                      <Settings className="w-4 h-4 text-amber-400" />
-                      <h4 className="text-xs font-black text-white uppercase tracking-wider">Customize Your Overlay Branding</h4>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Paste this URL into OBS Studio as a Browser Source. Only scores saved on channel{' '}
+                  <span className="font-mono text-amber-300">{accountSlug || state.room || 'platnumz-live-match'}</span> appear on this overlay:
+                </p>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <div className="flex-1 bg-slate-950/90 border border-slate-700/80 rounded-xl px-3 py-2 font-mono text-xs text-amber-300 truncate select-all">
+                    {overlayUrl}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(overlayUrl);
+                      showToast('Copied OBS URL!');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-md transition flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Copy OBS Link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadFile('overlay.html')}
+                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-600 transition flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Download OBS File
+                  </button>
+                </div>
+              </div>
+
+              {/* Branding Customization Form */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <div className="flex items-center gap-2">
+                    <Settings className="w-4 h-4 text-amber-400" />
+                    <h4 className="text-xs font-black text-white uppercase tracking-wider">Customize Overlay Branding</h4>
+                  </div>
+                  <span className="text-[10px] text-slate-400">
+                    {accountSlug ? 'Persists to Account & Live Match' : 'Synced Live to OBS Overlay'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Brand Name */}
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                      Brand / League Name
+                    </label>
+                    <input
+                      className="w-full min-h-[42px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-base sm:text-xs font-bold outline-none focus:border-amber-400"
+                      value={state.brand || ''}
+                      onChange={(e) => syncState({ ...state, brand: e.target.value }, false)}
+                      placeholder="e.g. QUEENS POOL ACADEMY"
+                    />
+                    <span className="text-[10px] text-slate-500 mt-1 block">Displayed on the live broadcast ticker</span>
+                  </div>
+
+                  {/* Channel Slug */}
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                      Channel Room Slug
+                    </label>
+                    <input
+                      className="w-full min-h-[42px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-amber-300 font-mono text-base sm:text-xs font-bold outline-none focus:border-amber-400 disabled:opacity-60"
+                      value={accountSlug || state.room || ''}
+                      disabled={Boolean(accountSlug)}
+                      onChange={(e) => {
+                        const clean = e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
+                        syncState({ ...state, room: clean || 'platnumz-live-match' }, false);
+                      }}
+                      placeholder="e.g. harare-champions"
+                    />
+                    <span className="text-[10px] text-slate-500 mt-1 block break-all">
+                      {accountSlug
+                        ? 'Assigned by Admin Hub for this portal URL'
+                        : `OBS URL: /overlay.html?room=${state.room || 'platnumz-live-match'}`}
+                    </span>
+                  </div>
+
+                  {/* Default Venue */}
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                      Home Venue / Club Location
+                    </label>
+                    <input
+                      className="w-full min-h-[42px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-base sm:text-xs outline-none focus:border-amber-400"
+                      value={state.venue || ''}
+                      onChange={(e) => syncState({ ...state, venue: e.target.value }, false)}
+                      placeholder="e.g. BULAWAYO CUE CLUB"
+                    />
+                  </div>
+
+                  {/* Broadcast Theme Preset */}
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                      Overlay Theme Preset
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {[
+                        { id: 'royal' as OverlayThemePreset, name: 'Royal Blue', color: '#0066f6' },
+                        { id: 'carbon' as OverlayThemePreset, name: 'Carbon Dark', color: '#334155' },
+                        { id: 'emerald' as OverlayThemePreset, name: 'Emerald Baize', color: '#10b981' },
+                        { id: 'crimson' as OverlayThemePreset, name: 'Crimson Clash', color: '#ef4444' }
+                      ].map((th) => (
+                        <button
+                          key={th.id}
+                          type="button"
+                          onClick={() => {
+                            syncState({ ...state, overlayTheme: th.id }, true);
+                            showToast(`Theme set to ${th.name}`);
+                          }}
+                          className={`flex items-center gap-1.5 px-2.5 py-2 sm:py-1.5 rounded-lg border text-[11px] font-bold transition ${
+                            (state.overlayTheme || 'royal') === th.id
+                              ? 'bg-slate-800 text-white border-amber-400'
+                              : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                          }`}
+                        >
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: th.color }} />
+                          <span>{th.name}</span>
+                        </button>
+                      ))}
                     </div>
-                    <span className="text-[10px] text-slate-400">Stored in your Cloud Account</span>
+                  </div>
+                </div>
+
+                {/* Save / Apply Branding Button */}
+                <div className="pt-2 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={savingBranding}
+                    onClick={async () => {
+                      const prev = latestStateRef.current;
+                      syncState(prev, true);
+                      if (accountSlug) {
+                        setSavingBranding(true);
+                        try {
+                          await updateAccountBranding({
+                            brandName: prev.brand,
+                            defaultVenue: prev.venue,
+                            overlayTheme: (prev.overlayTheme || 'royal') as OverlayThemePreset
+                          });
+                          showToast('Saved branding to account & live overlay!');
+                        } catch (err: any) {
+                          showToast(err.message || 'Saved locally, but failed to persist branding.');
+                        } finally {
+                          setSavingBranding(false);
+                        }
+                      } else {
+                        showToast('Applied branding & channel to live OBS overlay!');
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 text-white font-black text-xs shadow-md transition flex items-center gap-2 active:scale-95 disabled:opacity-60"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {savingBranding ? 'Saving…' : 'Save & Apply Branding to Live Scoreboard'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: ADMIN HUB (Server-Verified Passcode Protected Account & Passcode Creator) */}
+        {activeTab === 'admin' && !accountSlug && (
+          <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in">
+            {adminStatus.loading ? (
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-10 text-center space-y-3">
+                <RefreshCw className="w-6 h-6 animate-spin mx-auto text-rose-400" />
+                <p className="text-xs text-slate-400">Checking Admin Hub security status…</p>
+              </div>
+            ) : !adminStatus.configured ? (
+              /* FIRST-RUN ADMIN CLAIM / SETUP */
+              <div className="max-w-lg mx-auto bg-slate-900/95 border border-rose-500/40 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5">
+                <div className="flex items-center gap-3.5 border-b border-slate-800 pb-4">
+                  <div className="w-12 h-12 rounded-2xl bg-rose-600 flex items-center justify-center text-white shadow-lg shadow-rose-600/30 shrink-0">
+                    <Shield className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-black text-white">Setup Admin Hub Passcode</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Create the master passcode used to protect account creation &amp; management.
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleClaimAdminHub} className="space-y-4">
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-300 block mb-1.5">
+                      New Admin Passcode (min 6 characters)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showAdminPass ? 'text' : 'password'}
+                        value={adminClaimInput}
+                        onChange={(e) => {
+                          setAdminClaimInput(e.target.value);
+                          if (adminAuthError) setAdminAuthError(null);
+                        }}
+                        placeholder="Create strong admin passcode..."
+                        className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5 text-white font-mono text-sm outline-none focus:border-rose-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminPass((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
+                      >
+                        {showAdminPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-300 block mb-1.5">
+                      Confirm Admin Passcode
+                    </label>
+                    <input
+                      type={showAdminPass ? 'text' : 'password'}
+                      value={adminClaimConfirm}
+                      onChange={(e) => {
+                        setAdminClaimConfirm(e.target.value);
+                        if (adminAuthError) setAdminAuthError(null);
+                      }}
+                      placeholder="Re-enter admin passcode..."
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-mono text-sm outline-none focus:border-rose-400"
+                    />
+                  </div>
+
+                  {adminAuthError && (
+                    <div className="bg-red-950/60 border border-red-500/50 rounded-xl px-3 py-2 text-xs text-red-200 font-semibold">
+                      {adminAuthError}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={adminAuthBusy}
+                    className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-lg shadow-rose-600/30 flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-60"
+                  >
+                    {adminAuthBusy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                    <span>Save Passcode &amp; Open Admin Hub</span>
+                  </button>
+                </form>
+              </div>
+            ) : !adminUnlocked ? (
+              /* LOCKED ADMIN HUB GATE */
+              <div className="max-w-lg mx-auto bg-slate-900/95 border border-rose-500/40 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5">
+                <div className="flex items-center gap-3.5 border-b border-slate-800 pb-4">
+                  <div className="w-12 h-12 rounded-2xl bg-rose-600 flex items-center justify-center text-white shadow-lg shadow-rose-600/30 shrink-0">
+                    <Lock className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-black text-white">Unlock Admin Hub</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Enter your Admin Hub passcode to create user accounts, passcodes, and unique URLs.
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleUnlockAdminHub} className="space-y-4">
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-300 block mb-1.5">
+                      Admin Passcode
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showAdminPass ? 'text' : 'password'}
+                        autoFocus
+                        value={adminPassInput}
+                        onChange={(e) => {
+                          setAdminPassInput(e.target.value);
+                          if (adminAuthError) setAdminAuthError(null);
+                        }}
+                        placeholder="Enter Admin Hub passcode..."
+                        className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5 text-white font-mono text-sm outline-none focus:border-rose-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminPass((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
+                      >
+                        {showAdminPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {adminAuthError && (
+                    <div className="bg-red-950/60 border border-red-500/50 rounded-xl px-3 py-2 text-xs text-red-200 font-semibold">
+                      {adminAuthError}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={adminAuthBusy}
+                    className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-lg shadow-rose-600/30 flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-60"
+                  >
+                    {adminAuthBusy ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Unlock className="w-4 h-4" />}
+                    <span>{adminAuthBusy ? 'Verifying…' : 'Unlock Admin Hub'}</span>
+                  </button>
+                </form>
+              </div>
+            ) : (
+              /* UNLOCKED ADMIN HUB COMMAND CENTER */
+              <>
+                {/* Banner & Metrics */}
+                <div className="bg-gradient-to-r from-slate-950 via-rose-950/40 to-slate-950 border border-rose-500/40 rounded-2xl p-5 sm:p-6 shadow-2xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start sm:items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-2xl bg-rose-600 flex items-center justify-center font-black text-white text-xl shadow-lg shadow-rose-600/30 shrink-0">
+                        <Shield className="w-6 h-6 text-white" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-lg font-black text-white tracking-wide">Admin Hub — Account &amp; URL Manager</h3>
+                          <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">
+                            Unlocked
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-300 mt-0.5">
+                          Create passcode-protected accounts with isolated <span className="font-mono text-amber-300">/u/&lt;slug&gt;</span> controller links and dedicated OBS overlays.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!adminStatus.envConfigured && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setChangeAdminError(null);
+                            setShowChangeAdminModal(true);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition flex items-center gap-1.5"
+                        >
+                          <Key className="w-3.5 h-3.5 text-amber-400" /> Change Passcode
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={loadAccountsForAdmin}
+                        disabled={loadingAdminAccounts}
+                        className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingAdminAccounts ? 'animate-spin text-rose-400' : ''}`} />
+                        Refresh
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          lockAdminHub();
+                          showToast('Admin Hub locked');
+                        }}
+                        className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-rose-950 border border-slate-700 hover:border-rose-500/40 text-xs font-bold text-slate-200 transition flex items-center gap-1.5"
+                      >
+                        <Lock className="w-3.5 h-3.5" /> Lock Hub
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Metrics Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-5">
+                    <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
+                      <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Created Accounts</div>
+                      <div className="text-2xl font-black text-white mt-1 font-mono">{adminAccounts.length}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">Unique /u/&lt;slug&gt; URLs</div>
+                    </div>
+
+                    <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
+                      <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                        <Check className="w-3.5 h-3.5" /> Active Operators
+                      </div>
+                      <div className="text-2xl font-black text-emerald-400 mt-1 font-mono">
+                        {adminAccounts.filter((a) => a.status !== 'revoked').length}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">Can unlock &amp; publish scores</div>
+                    </div>
+
+                    <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
+                      <div className="text-[11px] font-bold text-rose-400 uppercase tracking-wider flex items-center gap-1">
+                        <ShieldAlert className="w-3.5 h-3.5" /> Revoked Accounts
+                      </div>
+                      <div className="text-2xl font-black text-rose-400 mt-1 font-mono">
+                        {adminAccounts.filter((a) => a.status === 'revoked').length}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">Access suspended</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* One-Time Shareable Credentials Banner */}
+                {createdCreds && (
+                  <div className="bg-gradient-to-r from-emerald-950/90 via-slate-900 to-emerald-950/80 border-2 border-emerald-500/60 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3 animate-in fade-in">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0">
+                          <Check className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-black uppercase text-emerald-300 tracking-wider">
+                            {createdCreds.actionLabel}: {createdCreds.displayName}
+                          </div>
+                          <p className="text-[11px] text-slate-300">
+                            Copy these credentials now — passcodes are stored hashed and cannot be viewed later.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCreatedCreds(null)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                      <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase text-slate-400 font-bold">Controller URL</div>
+                        <div className="font-mono text-emerald-300 truncate mt-0.5 select-all">
+                          {`${window.location.origin}/u/${createdCreds.slug}`}
+                        </div>
+                      </div>
+                      <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase text-slate-400 font-bold">Passcode</div>
+                        <div className="font-mono text-amber-300 font-black mt-0.5 select-all">
+                          {createdCreds.passcode}
+                        </div>
+                      </div>
+                      <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase text-slate-400 font-bold">OBS Overlay URL</div>
+                        <div className="font-mono text-blue-300 truncate mt-0.5 select-all">
+                          {`${window.location.origin}/overlay.html?room=${createdCreds.slug}`}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const origin = window.location.origin;
+                          const invite = `Platnumz Scoreboard Account: ${createdCreds.displayName}\nController URL: ${origin}/u/${createdCreds.slug}\nPasscode: ${createdCreds.passcode}\nOBS Overlay URL: ${origin}/overlay.html?room=${createdCreds.slug}`;
+                          navigator.clipboard.writeText(invite);
+                          showToast('Copied full account invite!');
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition flex items-center gap-1.5"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Copy Full Invite
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(`${window.location.origin}/u/${createdCreds.slug}`);
+                          showToast('Copied Controller URL!');
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-slate-700 transition flex items-center gap-1.5"
+                      >
+                        <Link2 className="w-3.5 h-3.5" /> Copy URL Only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigateToAccount(createdCreds.slug)}
+                        className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs transition flex items-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Open Portal Now
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Create New Account & Passcode Card */}
+                <form onSubmit={handleCreateAccount} className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                    <div className="flex items-center gap-2">
+                      <UserPlus className="w-4 h-4 text-amber-400" />
+                      <h4 className="text-sm font-black text-white uppercase tracking-wider">Create Account &amp; Passcode</h4>
+                    </div>
+                    <span className="text-[11px] text-slate-400">Generates unique URL + OBS room</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Brand Name */}
                     <div>
                       <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
-                        Brand / League Name
+                        Person / Club Name *
                       </label>
                       <input
-                        className="w-full min-h-[42px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-base sm:text-xs font-bold outline-none focus:border-amber-400"
-                        value={userProfile?.brandName || ''}
-                        onChange={(e) => updateProfileData({ brandName: e.target.value }, false)}
-                        onBlur={() => flushProfileSave?.()}
-                        placeholder="e.g. QUEENS POOL ACADEMY"
-                      />
-                      <span className="text-[10px] text-slate-500 mt-1 block">Displayed on the live broadcast ticker</span>
-                    </div>
-
-                    {/* Channel Slug */}
-                    <div>
-                      <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
-                        Private Channel Slug
-                      </label>
-                      <input
-                        className="w-full min-h-[42px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-amber-300 font-mono text-base sm:text-xs font-bold outline-none focus:border-amber-400"
-                        value={userProfile?.channelSlug || ''}
+                        className="w-full min-h-[40px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm sm:text-xs font-bold outline-none focus:border-amber-400"
+                        value={newAccName}
                         onChange={(e) => {
-                          const clean = e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
-                          updateProfileData({ channelSlug: clean }, false);
+                          const val = e.target.value;
+                          setNewAccName(val);
+                          if (!slugManuallyEdited) {
+                            setNewAccSlug(slugifyAccountName(val));
+                          }
+                          if (createAccError) setCreateAccError(null);
                         }}
-                        onBlur={() => flushProfileSave?.()}
-                        placeholder="e.g. harare-champions"
+                        placeholder="e.g. Table 2 — Bulawayo Club"
                       />
-                      <span className="text-[10px] text-slate-500 mt-1 block break-all">Forms your OBS URL: /overlay.html?room={userProfile?.channelSlug}</span>
                     </div>
 
-                    {/* Default Venue */}
                     <div>
                       <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
-                        Home Venue / Club Location
+                        Unique URL Slug *
+                      </label>
+                      <div className="flex items-center bg-slate-950 border border-slate-700 rounded-xl overflow-hidden focus-within:border-amber-400">
+                        <span className="px-2.5 text-xs font-mono text-slate-400 bg-slate-900 border-r border-slate-800 py-2 shrink-0">
+                          /u/
+                        </span>
+                        <input
+                          className="w-full min-h-[40px] sm:min-h-0 bg-transparent px-2.5 py-2 text-amber-300 font-mono text-sm sm:text-xs font-bold outline-none"
+                          value={newAccSlug}
+                          onChange={(e) => {
+                            setSlugManuallyEdited(true);
+                            setNewAccSlug(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48));
+                            if (createAccError) setCreateAccError(null);
+                          }}
+                          placeholder="bulawayo-table-2"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                        Account Passcode *
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type={showNewAccPass ? 'text' : 'password'}
+                            className="w-full min-h-[40px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl pl-3 pr-9 py-2 text-white font-mono text-sm sm:text-xs font-bold outline-none focus:border-amber-400"
+                            value={newAccPasscode}
+                            onChange={(e) => {
+                              setNewAccPasscode(e.target.value);
+                              if (createAccError) setCreateAccError(null);
+                            }}
+                            placeholder="Min 4 chars"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewAccPass((v) => !v)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                          >
+                            {showNewAccPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewAccPasscode(generateRandomPasscode());
+                            setShowNewAccPass(true);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300 shrink-0"
+                        >
+                          Generate
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                        Brand / Ticker Title (Optional)
                       </label>
                       <input
-                        className="w-full min-h-[42px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-base sm:text-xs outline-none focus:border-amber-400"
-                        value={userProfile?.defaultVenue || ''}
-                        onChange={(e) => updateProfileData({ defaultVenue: e.target.value }, false)}
-                        onBlur={() => flushProfileSave?.()}
-                        placeholder="e.g. BULAWAYO CUE CLUB"
+                        className="w-full min-h-[40px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm sm:text-xs outline-none focus:border-amber-400"
+                        value={newAccBrand}
+                        onChange={(e) => setNewAccBrand(e.target.value)}
+                        placeholder="Defaults to operator name"
                       />
                     </div>
 
-                    {/* Quick Broadcast Theme Preset */}
                     <div>
                       <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
-                        Broadcast Color Accent
+                        Default Venue (Optional)
                       </label>
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {[
-                          { name: 'Royal Blue', color: '#0066f6' },
-                          { name: 'Carbon Dark', color: '#334155' },
-                          { name: 'Emerald Baize', color: '#10b981' },
-                          { name: 'Crimson Clash', color: '#ef4444' }
-                        ].map((th) => (
+                      <input
+                        className="w-full min-h-[40px] sm:min-h-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm sm:text-xs outline-none focus:border-amber-400"
+                        value={newAccVenue}
+                        onChange={(e) => setNewAccVenue(e.target.value)}
+                        placeholder="HARARE, ZIMBABWE"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                        Overlay Theme
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: 'royal', label: 'Royal Blue', dot: '#0066f6' },
+                            { id: 'carbon', label: 'Carbon', dot: '#475569' },
+                            { id: 'emerald', label: 'Emerald', dot: '#10b981' },
+                            { id: 'crimson', label: 'Crimson', dot: '#ef4444' }
+                          ] as const
+                        ).map((th) => (
                           <button
-                            key={th.name}
+                            key={th.id}
                             type="button"
-                            onClick={() => {
-                              updateProfileData({ themeColor: th.color }, true);
-                              showToast(`Theme set to ${th.name}`);
-                            }}
-                            className={`flex items-center gap-1.5 px-2.5 py-2 sm:py-1.5 rounded-lg border text-[11px] font-bold transition ${
-                              userProfile?.themeColor === th.color
+                            onClick={() => setNewAccTheme(th.id)}
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition ${
+                              newAccTheme === th.id
                                 ? 'bg-slate-800 text-white border-amber-400'
                                 : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
                             }`}
                           >
-                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: th.color }} />
-                            <span>{th.name}</span>
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: th.dot }} />
+                            {th.label}
                           </button>
                         ))}
                       </div>
                     </div>
                   </div>
 
-                  {/* Apply Branding to Active Match Button */}
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!userProfile) return;
-                        const prev = latestStateRef.current;
-                        const themeMap: Record<string, 'royal' | 'carbon' | 'emerald' | 'crimson'> = {
-                          '#0066f6': 'royal',
-                          '#334155': 'carbon',
-                          '#10b981': 'emerald',
-                          '#ef4444': 'crimson'
-                        };
-                        const mappedTheme = userProfile.themeColor ? themeMap[userProfile.themeColor] : undefined;
-                        const updated: ScoreState = {
-                          ...prev,
-                          brand: userProfile.brandName || prev.brand,
-                          venue: userProfile.defaultVenue || prev.venue,
-                          room: userProfile.channelSlug || prev.room,
-                          overlayTheme: mappedTheme || prev.overlayTheme || 'royal',
-                          updatedAt: getNextTs(prev.updatedAt)
-                        };
-                        syncState(updated, true);
-                        showToast('Applied your branding, theme & channel to current match!');
-                      }}
-                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 text-white font-black text-xs shadow-md transition flex items-center gap-2 active:scale-95"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" /> Apply My Branding to Live Scoreboard Now
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              /* Signed Out State / Value Proposition */
-              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 sm:p-8 text-center space-y-6 shadow-2xl">
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 via-amber-600 to-blue-700 flex items-center justify-center font-black text-slate-950 text-3xl mx-auto shadow-xl shadow-amber-500/20">
-                  <User className="w-8 h-8 text-slate-950" />
-                </div>
-
-                <div className="max-w-md mx-auto space-y-2">
-                  <h3 className="text-xl font-black text-white">Create Your Personal Scoreboard Account</h3>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Sign in with Google to get your own dedicated OBS overlay URL, customize your league logo & brand name, and save match history to the cloud.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left max-w-lg mx-auto">
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                    <div className="text-amber-400 font-black text-xs mb-1">🔒 Private OBS Link</div>
-                    <div className="text-[11px] text-slate-400">Never get your overlay overwritten by other streamers.</div>
-                  </div>
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                    <div className="text-amber-400 font-black text-xs mb-1">🎨 Custom Branding</div>
-                    <div className="text-[11px] text-slate-400">Display your own club logo, title, and venue in the stream ticker.</div>
-                  </div>
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                    <div className="text-amber-400 font-black text-xs mb-1">☁️ Multi-Device Sync</div>
-                    <div className="text-[11px] text-slate-400">Score from your phone at table-side while OBS runs on your PC.</div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await signInWithGoogle();
-                      showToast('Welcome! Signed in with Google');
-                    } catch (e: any) {
-                      showToast('Sign-in cancelled or failed');
-                    }
-                  }}
-                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-sm shadow-xl shadow-amber-500/30 inline-flex items-center gap-2 transition active:scale-95"
-                >
-                  <LogIn className="w-4 h-4 text-slate-950" />
-                  Sign In with Google Account
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB: SUPER ADMIN ACCESS CONTROL & USER REVOCATION HUB */}
-        {activeTab === 'admin' && isAdmin && (
-          <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in">
-            {/* Super Admin Banner Card */}
-            <div className="bg-gradient-to-r from-slate-950 via-rose-950/40 to-slate-950 border border-rose-500/40 rounded-2xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start sm:items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-rose-600 flex items-center justify-center font-black text-white text-xl shadow-lg shadow-rose-600/30 shrink-0">
-                    <Shield className="w-6 h-6 text-white" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-lg font-black text-white tracking-wide">Super Admin Command Center</h3>
-                      <span className="text-[10px] bg-rose-500/25 text-rose-300 border border-rose-500/40 px-2 py-0.5 rounded-full font-bold">
-                        Full Authority
+                  {/* Live URL preview */}
+                  {newAccSlug && (
+                    <div className="bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2.5 text-[11px] text-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                      <span>
+                        Controller: <strong className="font-mono text-emerald-300">/u/{newAccSlug}</strong>
+                      </span>
+                      <span>
+                        OBS Overlay: <strong className="font-mono text-amber-300">/overlay.html?room={newAccSlug}</strong>
                       </span>
                     </div>
-                    <p className="text-xs text-slate-300 mt-0.5">
-                      Master Administrator: <span className="font-mono text-rose-300 font-semibold">{ADMIN_EMAIL}</span>
-                    </p>
-                  </div>
-                </div>
+                  )}
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={loadUsersForAdmin}
-                    disabled={loadingAdminUsers}
-                    className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition flex items-center gap-2 active:scale-95 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingAdminUsers ? 'animate-spin text-rose-400' : ''}`} />
-                    Refresh Accounts
-                  </button>
-                </div>
-              </div>
-
-              {/* Metrics row */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-5">
-                <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Registered</div>
-                  <div className="text-2xl font-black text-white mt-1 font-mono">
-                    {adminUsers.length}
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">Accounts in Cloud Firestore</div>
-                </div>
-
-                <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
-                  <div className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                    <Check className="w-3.5 h-3.5" /> Active Broadcasters
-                  </div>
-                  <div className="text-2xl font-black text-emerald-400 mt-1 font-mono">
-                    {adminUsers.filter((u) => u.status !== 'revoked').length}
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">Can publish live scores to OBS</div>
-                </div>
-
-                <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
-                  <div className="text-[11px] font-bold text-rose-400 uppercase tracking-wider flex items-center gap-1">
-                    <ShieldAlert className="w-3.5 h-3.5" /> Revoked Accounts
-                  </div>
-                  <div className="text-2xl font-black text-rose-400 mt-1 font-mono">
-                    {adminUsers.filter((u) => u.status === 'revoked').length}
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">Publishing privileges suspended</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Revoke Confirmation Modal Dialog */}
-            {revokingUser && (
-              <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-                <div className="bg-slate-900 border-2 border-red-500/60 rounded-2xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4 animate-in zoom-in-95">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-red-600/30 border border-red-500/50 flex items-center justify-center text-red-400">
-                        <AlertTriangle className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-black text-white uppercase tracking-wider">Confirm Revoke Access</h4>
-                        <p className="text-xs text-slate-400">Target: {revokingUser.displayName || revokingUser.email}</p>
-                      </div>
+                  {createAccError && (
+                    <div className="bg-red-950/60 border border-red-500/50 rounded-xl px-3 py-2 text-xs text-red-200 font-semibold">
+                      {createAccError}
                     </div>
+                  )}
+
+                  <div className="flex justify-end">
                     <button
-                      type="button"
-                      onClick={() => {
-                        setRevokingUser(null);
-                        setRevocationReason('');
-                      }}
-                      className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                      type="submit"
+                      disabled={creatingAccount}
+                      className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 flex items-center gap-2 transition active:scale-95 disabled:opacity-60"
                     >
-                      <X className="w-4 h-4" />
+                      {creatingAccount ? <RefreshCw className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+                      <span>{creatingAccount ? 'Creating…' : 'Create Account & Generate URL'}</span>
                     </button>
                   </div>
+                </form>
 
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Revoking access will immediately prevent this user from saving scores, broadcasting on their channel, or altering their settings in Firestore.
-                  </p>
-
-                  <div>
-                    <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
-                      Reason for Revocation (Optional note)
-                    </label>
-                    <input
-                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs outline-none focus:border-red-500"
-                      placeholder="e.g. Terms violation, unauthorized stream, or suspended match"
-                      value={revocationReason}
-                      onChange={(e) => setRevocationReason(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRevokingUser(null);
-                        setRevocationReason('');
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 transition"
+                {/* Change Admin Passcode Modal */}
+                {showChangeAdminModal && (
+                  <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <form
+                      onSubmit={handleChangeAdminPasscode}
+                      className="bg-slate-900 border-2 border-slate-700 rounded-2xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4"
                     >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmRevoke}
-                      disabled={actionProcessingUid === revokingUser.uid}
-                      className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs shadow-lg shadow-red-600/30 transition flex items-center gap-1.5 disabled:opacity-50"
-                    >
-                      {actionProcessingUid === revokingUser.uid ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <UserX className="w-3.5 h-3.5" />
-                      )}
-                      Revoke Access Now
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Accounts Directory */}
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
-                <div>
-                  <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
-                    <Users className="w-4 h-4 text-rose-400" /> Registered User Accounts
-                  </h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Search and manage individual account permissions across the platform
-                  </p>
-                </div>
-
-                <div className="relative w-full sm:w-64">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={adminSearchQuery}
-                    onChange={(e) => setAdminSearchQuery(e.target.value)}
-                    placeholder="Search name, email, slug..."
-                    className="w-full min-h-[40px] sm:min-h-0 bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-base sm:text-xs text-white placeholder-slate-500 outline-none focus:border-rose-500"
-                  />
-                </div>
-              </div>
-
-              {/* Users List */}
-              {loadingAdminUsers ? (
-                <div className="py-12 text-center text-slate-400 space-y-2">
-                  <RefreshCw className="w-6 h-6 animate-spin mx-auto text-rose-400" />
-                  <p className="text-xs">Loading user registry from Cloud Firestore...</p>
-                </div>
-              ) : adminUsers.length === 0 ? (
-                <div className="py-10 text-center text-slate-500 text-xs">
-                  No accounts found. Click "Refresh Accounts" to sync with Firestore.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {adminUsers
-                    .filter((u) => {
-                      if (!adminSearchQuery.trim()) return true;
-                      const q = adminSearchQuery.toLowerCase();
-                      return (
-                        u.displayName?.toLowerCase().includes(q) ||
-                        u.email?.toLowerCase().includes(q) ||
-                        u.channelSlug?.toLowerCase().includes(q) ||
-                        u.brandName?.toLowerCase().includes(q)
-                      );
-                    })
-                    .map((userItem) => {
-                      const isMasterUser = userItem.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
-                      const isItemRevoked = userItem.status === 'revoked';
-
-                      return (
-                        <div
-                          key={userItem.uid}
-                          className={`border rounded-xl p-3.5 sm:p-4 transition flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                            isItemRevoked
-                              ? 'bg-red-950/20 border-red-900/60'
-                              : isMasterUser
-                              ? 'bg-rose-950/20 border-rose-900/40'
-                              : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
-                          }`}
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                          <Key className="w-4 h-4 text-amber-400" /> Change Admin Hub Passcode
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => setShowChangeAdminModal(false)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-white"
                         >
-                          {/* User Identity info */}
-                          <div className="flex items-start sm:items-center gap-3">
-                            {userItem.photoURL ? (
-                              <img
-                                src={userItem.photoURL}
-                                alt={userItem.displayName}
-                                className="w-10 h-10 rounded-xl object-cover border border-slate-700 shrink-0"
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-sm font-black text-amber-400 shrink-0">
-                                {userItem.displayName?.charAt(0) || 'U'}
-                              </div>
-                            )}
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
 
-                            <div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-black text-white">{userItem.displayName || 'Unnamed User'}</span>
-                                {isMasterUser ? (
-                                  <span className="text-[10px] bg-rose-500/25 text-rose-300 border border-rose-500/40 px-2 py-0.5 rounded-full font-black">
-                                    Master Admin
-                                  </span>
-                                ) : isItemRevoked ? (
-                                  <span className="text-[10px] bg-red-500/25 text-red-300 border border-red-500/50 px-2 py-0.5 rounded-full font-black flex items-center gap-1">
-                                    <ShieldAlert className="w-3 h-3 text-red-400" /> REVOKED
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
-                                    <Check className="w-3 h-3 text-emerald-400" /> ACTIVE
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-slate-400 font-mono mt-0.5">{userItem.email}</p>
+                      <div>
+                        <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                          Current Admin Passcode
+                        </label>
+                        <input
+                          type="password"
+                          value={currentAdminPassInput}
+                          onChange={(e) => setCurrentAdminPassInput(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs outline-none focus:border-amber-400"
+                        />
+                      </div>
 
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] text-slate-500">
-                                <span>Brand: <strong className="text-slate-300">{userItem.brandName || 'Default'}</strong></span>
-                                <span>•</span>
-                                <span>Channel: <strong className="text-amber-300 font-mono">/overlay.html?room={userItem.channelSlug}</strong></span>
-                                {userItem.defaultVenue && (
-                                  <>
-                                    <span>•</span>
-                                    <span>Venue: {userItem.defaultVenue}</span>
-                                  </>
-                                )}
-                              </div>
+                      <div>
+                        <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                          New Admin Passcode (min 6 chars)
+                        </label>
+                        <input
+                          type="password"
+                          value={newAdminPassInput}
+                          onChange={(e) => setNewAdminPassInput(e.target.value)}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs outline-none focus:border-amber-400"
+                        />
+                      </div>
 
-                              {isItemRevoked && userItem.revokedReason && (
-                                <p className="text-[11px] text-red-300/90 mt-1 italic">
-                                  Revocation Note: "{userItem.revokedReason}"
-                                </p>
-                              )}
-                            </div>
+                      {changeAdminError && (
+                        <div className="bg-red-950/60 border border-red-500/50 rounded-xl px-3 py-2 text-xs text-red-200 font-semibold">
+                          {changeAdminError}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-end gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowChangeAdminModal(false)}
+                          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={changeAdminBusy}
+                          className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs disabled:opacity-50"
+                        >
+                          {changeAdminBusy ? 'Updating…' : 'Save Passcode'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* Reset Account Passcode Modal */}
+                {resettingAccount && (
+                  <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <form
+                      onSubmit={handleConfirmResetPasscode}
+                      className="bg-slate-900 border-2 border-amber-500/50 rounded-2xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                            <Key className="w-4 h-4 text-amber-400" /> Reset Account Passcode
+                          </h4>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            Account: <span className="text-white font-bold">{resettingAccount.displayName}</span> (/u/{resettingAccount.slug})
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResettingAccount(null);
+                            setResetPasscodeInput('');
+                          }}
+                          className="p-1 rounded-lg text-slate-400 hover:text-white"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type={showResetPass ? 'text' : 'password'}
+                            autoFocus
+                            value={resetPasscodeInput}
+                            onChange={(e) => setResetPasscodeInput(e.target.value)}
+                            placeholder="New passcode (min 4 chars)..."
+                            className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-3 pr-9 py-2 text-white font-mono text-xs outline-none focus:border-amber-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowResetPass((v) => !v)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                          >
+                            {showResetPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetPasscodeInput(generateRandomPasscode());
+                            setShowResetPass(true);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300"
+                        >
+                          Generate
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResettingAccount(null);
+                            setResetPasscodeInput('');
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={actionProcessingSlug === resettingAccount.slug}
+                          className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs disabled:opacity-50"
+                        >
+                          {actionProcessingSlug === resettingAccount.slug ? 'Saving…' : 'Update Passcode'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* Revoke Confirmation Modal */}
+                {revokingAccount && (
+                  <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-slate-900 border-2 border-red-500/60 rounded-2xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-red-600/30 border border-red-500/50 flex items-center justify-center text-red-400">
+                            <AlertTriangle className="w-5 h-5" />
                           </div>
-
-                          {/* Action Controls */}
-                          <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
-                            {/* Preview OBS Link */}
-                            <a
-                              href={`/overlay.html?room=${userItem.channelSlug || 'channel'}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold transition flex items-center gap-1"
-                              title="Preview user overlay in browser"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              <span className="hidden sm:inline">Preview</span>
-                            </a>
-
-                            {/* Revoke / Restore Action */}
-                            {isMasterUser ? (
-                              <span className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-bold text-slate-500">
-                                Protected
-                              </span>
-                            ) : isItemRevoked ? (
-                              <button
-                                type="button"
-                                onClick={() => handleRestoreAccess(userItem)}
-                                disabled={actionProcessingUid === userItem.uid}
-                                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-md shadow-emerald-600/20 transition flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
-                              >
-                                {actionProcessingUid === userItem.uid ? (
-                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <UserCheck className="w-3.5 h-3.5" />
-                                )}
-                                Restore Access
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setRevokingUser(userItem)}
-                                disabled={actionProcessingUid === userItem.uid}
-                                className="px-3.5 py-1.5 rounded-lg bg-red-950 hover:bg-red-900/80 text-red-300 border border-red-700/60 text-xs font-black shadow-md transition flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
-                              >
-                                {actionProcessingUid === userItem.uid ? (
-                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <UserX className="w-3.5 h-3.5" />
-                                )}
-                                Revoke Access
-                              </button>
-                            )}
+                          <div>
+                            <h4 className="text-sm font-black text-white uppercase tracking-wider">Confirm Revoke Access</h4>
+                            <p className="text-xs text-slate-400">
+                              Target: {revokingAccount.displayName} (/u/{revokingAccount.slug})
+                            </p>
                           </div>
                         </div>
-                      );
-                    })}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRevokingAccount(null);
+                            setRevocationReason('');
+                          }}
+                          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Revoking access immediately blocks this account URL from unlocking or publishing score updates.
+                      </p>
+
+                      <div>
+                        <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                          Reason (Optional)
+                        </label>
+                        <input
+                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs outline-none focus:border-red-500"
+                          placeholder="e.g. Event ended or suspended operator"
+                          value={revocationReason}
+                          onChange={(e) => setRevocationReason(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRevokingAccount(null);
+                            setRevocationReason('');
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 transition"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleConfirmRevoke}
+                          disabled={actionProcessingSlug === revokingAccount.slug}
+                          className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs shadow-lg shadow-red-600/30 transition flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          {actionProcessingSlug === revokingAccount.slug ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <UserX className="w-3.5 h-3.5" />
+                          )}
+                          Revoke Access
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Delete Confirmation Modal */}
+                {deletingAccount && (
+                  <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-slate-900 border-2 border-red-500/60 rounded-2xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                            <Trash2 className="w-4 h-4 text-red-400" /> Delete Account
+                          </h4>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            Permanently remove <strong className="text-white">{deletingAccount.displayName}</strong> (/u/{deletingAccount.slug})?
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingAccount(null)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-white"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        The URL <span className="font-mono text-amber-300">/u/{deletingAccount.slug}</span> and its passcode will stop working immediately.
+                      </p>
+
+                      <div className="flex items-center justify-end gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setDeletingAccount(null)}
+                          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleConfirmDeleteAccount}
+                          disabled={actionProcessingSlug === deletingAccount.slug}
+                          className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          {actionProcessingSlug === deletingAccount.slug ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                          Delete Permanently
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Accounts Directory */}
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                    <div>
+                      <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <Users className="w-4 h-4 text-rose-400" /> Managed Operator Accounts
+                      </h4>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Each account has its own controller URL, passcode, and isolated OBS room
+                      </p>
+                    </div>
+
+                    <div className="relative w-full sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={adminSearchQuery}
+                        onChange={(e) => setAdminSearchQuery(e.target.value)}
+                        placeholder="Search name, slug, brand..."
+                        className="w-full min-h-[40px] sm:min-h-0 bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-base sm:text-xs text-white placeholder-slate-500 outline-none focus:border-rose-500"
+                      />
+                    </div>
+                  </div>
+
+                  {loadingAdminAccounts ? (
+                    <div className="py-12 text-center text-slate-400 space-y-2">
+                      <RefreshCw className="w-6 h-6 animate-spin mx-auto text-rose-400" />
+                      <p className="text-xs">Loading accounts…</p>
+                    </div>
+                  ) : adminAccounts.length === 0 ? (
+                    <div className="py-10 text-center text-slate-400 text-xs">
+                      No accounts created yet. Use the form above to generate an operator URL and passcode.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {adminAccounts
+                        .filter((acc) => {
+                          if (!adminSearchQuery.trim()) return true;
+                          const q = adminSearchQuery.toLowerCase();
+                          return (
+                            acc.displayName.toLowerCase().includes(q) ||
+                            acc.slug.toLowerCase().includes(q) ||
+                            acc.brandName.toLowerCase().includes(q) ||
+                            acc.defaultVenue.toLowerCase().includes(q)
+                          );
+                        })
+                        .map((acc) => {
+                          const isItemRevoked = acc.status === 'revoked';
+                          const controllerUrl = `${window.location.origin}/u/${acc.slug}`;
+                          const accOverlayUrl = `${window.location.origin}/overlay.html?room=${acc.slug}`;
+
+                          return (
+                            <div
+                              key={acc.id}
+                              className={`border rounded-xl p-3.5 sm:p-4 transition flex flex-col gap-3 ${
+                                isItemRevoked
+                                  ? 'bg-red-950/20 border-red-900/60'
+                                  : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                <div className="flex items-start sm:items-center gap-3 min-w-0">
+                                  <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-sm font-black text-amber-400 shrink-0">
+                                    {acc.displayName.charAt(0).toUpperCase()}
+                                  </div>
+
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-sm font-black text-white">{acc.displayName}</span>
+                                      {isItemRevoked ? (
+                                        <span className="text-[10px] bg-red-500/25 text-red-300 border border-red-500/50 px-2 py-0.5 rounded-full font-black flex items-center gap-1">
+                                          <ShieldAlert className="w-3 h-3 text-red-400" /> REVOKED
+                                        </span>
+                                      ) : (
+                                        <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                                          <Check className="w-3 h-3 text-emerald-400" /> ACTIVE
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] text-slate-400">
+                                      <span>
+                                        Controller: <strong className="text-emerald-300 font-mono">/u/{acc.slug}</strong>
+                                      </span>
+                                      <span>•</span>
+                                      <span>
+                                        OBS: <strong className="text-amber-300 font-mono">/overlay.html?room={acc.slug}</strong>
+                                      </span>
+                                      <span>•</span>
+                                      <span>
+                                        Brand: <strong className="text-slate-200">{acc.brandName}</strong>
+                                      </span>
+                                    </div>
+
+                                    {isItemRevoked && acc.revokedReason && (
+                                      <p className="text-[11px] text-red-300/90 mt-1 italic">
+                                        Note: "{acc.revokedReason}"
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard.writeText(controllerUrl);
+                                      showToast(`Copied /u/${acc.slug}`);
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-emerald-300 text-xs font-bold transition flex items-center gap-1"
+                                    title="Copy account controller URL"
+                                  >
+                                    <Copy className="w-3.5 h-3.5" /> URL
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => navigateToAccount(acc.slug)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition flex items-center gap-1"
+                                    title="Open account controller portal"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" /> Open
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard.writeText(accOverlayUrl);
+                                      showToast('Copied OBS overlay URL!');
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 text-xs font-bold transition flex items-center gap-1"
+                                    title="Copy OBS overlay URL"
+                                  >
+                                    <Tv className="w-3.5 h-3.5" /> OBS
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setResettingAccount(acc);
+                                      setResetPasscodeInput('');
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold transition flex items-center gap-1"
+                                    title="Reset account passcode"
+                                  >
+                                    <Key className="w-3.5 h-3.5 text-amber-400" /> Passcode
+                                  </button>
+
+                                  {isItemRevoked ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRestoreAccess(acc)}
+                                      disabled={actionProcessingSlug === acc.slug}
+                                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition flex items-center gap-1 disabled:opacity-50"
+                                    >
+                                      <UserCheck className="w-3.5 h-3.5" /> Restore
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setRevokingAccount(acc)}
+                                      disabled={actionProcessingSlug === acc.slug}
+                                      className="px-2.5 py-1.5 rounded-lg bg-red-950 hover:bg-red-900/80 text-red-300 border border-red-700/60 text-xs font-bold transition flex items-center gap-1 disabled:opacity-50"
+                                    >
+                                      <UserX className="w-3.5 h-3.5" /> Revoke
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletingAccount(acc)}
+                                    disabled={actionProcessingSlug === acc.slug}
+                                    className="p-1.5 rounded-lg bg-slate-900 hover:bg-red-950 text-slate-400 hover:text-red-300 border border-slate-800 hover:border-red-800 transition disabled:opacity-50"
+                                    title="Delete account"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
           </div>
         )}
 
