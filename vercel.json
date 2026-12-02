@@ -3,12 +3,12 @@
   "framework": "vite",
   "cleanUrls": true,
   "rewrites": [
-    { "source": "/api/admin/(.*)", "destination": "/api/portal" },
-    { "source": "/api/admin", "destination": "/api/portal" },
-    { "source": "/api/accounts/(.*)", "destination": "/api/portal" },
-    { "source": "/api/accounts", "destination": "/api/portal" },
-    { "source": "/api/firebase-config", "destination": "/api/portal" },
-    { "source": "/api/sync/(.*)", "destination": "/api/sync" },
+    { "source": "/api/admin/(.*)", "destination": "/api/portal?__route=admin/$1" },
+    { "source": "/api/admin", "destination": "/api/portal?__route=admin" },
+    { "source": "/api/accounts/(.*)", "destination": "/api/portal?__route=accounts/$1" },
+    { "source": "/api/accounts", "destination": "/api/portal?__route=accounts" },
+    { "source": "/api/firebase-config", "destination": "/api/portal?__route=firebase-config" },
+    { "source": "/api/sync/(.*)", "destination": "/api/sync?__route=$1" },
     { "source": "/api/sync", "destination": "/api/sync" },
     { "source": "/overlay.html", "destination": "/overlay.html" },
     { "source": "/u/(.*)", "destination": "/index.html" }

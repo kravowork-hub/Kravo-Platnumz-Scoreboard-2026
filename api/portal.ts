@@ -24,7 +24,7 @@ import {
   verifyAuthToken,
   verifyPasscodeHash,
   type ManagedAccountRecord
-} from './_store';
+} from './_store.js';
 
 type VercelRequest = IncomingMessage & {
   query?: Record<string, string | string[] | undefined>;
@@ -103,7 +103,11 @@ function getClientIp(req: VercelRequest): string {
 export default async function handler(req: VercelRequest, res: ServerResponse) {
   const rawUrl = req.url || '/';
   const parsedUrl = new URL(rawUrl, 'http://localhost');
-  const pathname = parsedUrl.pathname.replace(/\/+$/, '') || '/';
+  let pathname = parsedUrl.pathname.replace(/\/+$/, '') || '/';
+  const routeOverride = parsedUrl.searchParams.get('__route') || (typeof req.query?.__route === 'string' ? req.query.__route : '');
+  if ((pathname === '/api/portal' || pathname === '/') && routeOverride) {
+    pathname = `/api/${routeOverride.replace(/^\/+/, '').replace(/\/+$/, '')}`;
+  }
   const method = (req.method || 'GET').toUpperCase();
 
   const isFirebaseConfig = pathname === '/api/firebase-config';

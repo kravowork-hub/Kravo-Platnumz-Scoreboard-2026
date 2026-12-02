@@ -5,7 +5,7 @@ import {
   canWriteRoom,
   extractBearerToken,
   getRoomState
-} from './_store';
+} from './_store.js';
 
 export default async function handler(req: IncomingMessage & { query?: any; body?: any }, res: ServerResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -19,7 +19,11 @@ export default async function handler(req: IncomingMessage & { query?: any; body
   }
 
   const parsedUrl = new URL(req.url || '/', 'http://localhost');
-  const pathname = parsedUrl.pathname.replace(/\/+$/, '');
+  let pathname = parsedUrl.pathname.replace(/\/+$/, '');
+  const routeOverride = parsedUrl.searchParams.get('__route') || (typeof req.query?.__route === 'string' ? req.query.__route : '');
+  if ((pathname === '/api/sync' || pathname === '') && routeOverride) {
+    pathname = `/api/sync/${routeOverride.replace(/^\/+/, '')}`;
+  }
   const isSse = pathname.endsWith('/events');
   const match = pathname.match(/^\/api\/sync(?:\/([^/]+))?(?:\/events)?$/);
   const room = (match && match[1]) ? decodeURIComponent(match[1]) : 'platnumz-live-match';

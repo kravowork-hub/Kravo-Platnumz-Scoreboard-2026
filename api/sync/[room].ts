@@ -1,2 +1,2 @@
-import handler from '../sync';
+import handler from '../sync.js';
 export default handler;
