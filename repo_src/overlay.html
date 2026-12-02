@@ -103,9 +103,11 @@
       width: min(1480px, calc(100% - 48px));
       max-width: 1480px;
       margin: 0 auto;
+      display: flex;
+      flex-direction: column;
       border-radius: 8px;
       overflow: visible;
-      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.9), 0 0 0 1.5px var(--wrapper-ring), 0 0 28px var(--wrapper-glow);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.92), 0 0 0 1.5px var(--wrapper-ring), 0 0 28px var(--wrapper-glow), inset 0 1px 0 rgba(255, 255, 255, 0.2);
       background: var(--wrapper-bg);
       backdrop-filter: blur(14px);
       transition: all 0.3s ease;
@@ -113,7 +115,8 @@
 
     body.pos-top #overlay-wrapper {
       bottom: auto;
-      top: 38px;
+      top: 16px;
+      flex-direction: column-reverse;
     }
 
     /* ==========================================================
@@ -126,11 +129,17 @@
       height: 60px;
       border-radius: 8px 8px 0 0;
       background: var(--bar-bg);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 0 20px;
       gap: 16px;
+    }
+
+    body.pos-top .score-bar {
+      border-radius: 0 0 8px 8px;
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
     }
 
     /* PLAYER 1 SECTION (Left: Flag -> Full Name -> Apples -> Score Box, ON TABLE marker on top) */
@@ -399,7 +408,7 @@
       z-index: 1;
     }
 
-    /* COMPLETE PLAYER NAMES: Full First Name & Surname with Whole/Partial Bold Options */
+    /* COMPLETE PLAYER NAMES: Full First Name & Surname with Overflow Protection */
     .player-name {
       font-family: var(--font-display);
       font-size: clamp(18px, 1.55vw, 23px);
@@ -408,6 +417,8 @@
       text-transform: uppercase;
       letter-spacing: 0.65px;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92);
       flex: 1;
       min-width: 0;
@@ -478,6 +489,17 @@
 
     .at-table-badge.is-activating {
       animation: atTableBadgeActivate 0.48s cubic-bezier(0.22, 1, 0.36, 1), atTableBadgeBreathe 2.1s ease-in-out 0.48s infinite;
+    }
+
+    body.pos-top .at-table-badge {
+      bottom: auto;
+      top: 100%;
+      border-radius: 0 0 7px 7px;
+      border: 1.5px solid rgba(255, 240, 170, 0.9);
+      border-top: none;
+      padding: 3px 14px 4px 14px;
+      transform-origin: top center;
+      box-shadow: 0 4px 16px rgba(255, 200, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.55);
     }
 
     .player-zone-1 .at-table-badge {
@@ -589,6 +611,16 @@
       letter-spacing: 0.4px;
     }
 
+    body.pos-top .timeout-badge {
+      bottom: auto;
+      top: 100%;
+      border-radius: 0 0 7px 7px;
+      border: 1.5px solid rgba(254, 215, 170, 0.92);
+      border-top: none;
+      padding: 3px 14px 4px 14px;
+      box-shadow: 0 4px 16px rgba(249, 115, 22, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.55);
+    }
+
     .match-timeout-banner {
       display: none;
       position: absolute;
@@ -611,6 +643,12 @@
       box-shadow: 0 4px 18px rgba(234, 88, 12, 0.65);
       z-index: 28;
       animation: timeoutPulseGlow 1.9s ease-in-out infinite;
+    }
+
+    body.pos-top .match-timeout-banner {
+      bottom: auto;
+      top: calc(100% + 6px);
+      margin-bottom: 0;
     }
 
     @keyframes timeoutPulseGlow {
@@ -688,7 +726,7 @@
       flex-shrink: 0;
     }
 
-    /* PLAYER SCORES (High-Contrast White Boxes matching Reference Image) */
+    /* PLAYER SCORES (High-Contrast White Boxes with Crisp Bevel) */
     .score-box {
       background: #ffffff;
       color: #070b14;
@@ -696,6 +734,7 @@
       height: 42px;
       padding: 0 10px;
       border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.9);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -704,7 +743,7 @@
       font-weight: 900;
       font-variant-numeric: tabular-nums;
       line-height: 1;
-      box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 3px 8px rgba(0, 0, 0, 0.5);
+      box-shadow: inset 0 -2px 0 rgba(15, 23, 42, 0.22), 0 3px 10px rgba(0, 0, 0, 0.55);
       flex-shrink: 0;
       transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     }
@@ -716,7 +755,6 @@
 
     /* ==========================================================
        2. CENTRAL MATCH INFORMATION — PRESERVE "RACE TO"
-       (Cobalt Blue Broadcast Capsule matching Reference Image)
        ========================================================== */
     .center-capsule-container {
       display: flex;
@@ -737,8 +775,8 @@
       height: 42px;
       border-radius: 5px;
       background: var(--capsule-bg);
-      border: 1px solid rgba(255, 255, 255, 0.32);
-      box-shadow: 0 2px 8px var(--capsule-shadow);
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 10px var(--capsule-shadow);
       white-space: nowrap;
     }
 
@@ -757,43 +795,56 @@
     .hill-hill-badge {
       display: none;
       position: absolute;
-      top: -13px;
-      background: #e61937;
+      bottom: calc(100% + 4px);
+      background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
       color: #ffffff;
-      padding: 1px 9px;
-      border-radius: 3px;
+      border: 1px solid rgba(254, 202, 202, 0.82);
+      padding: 2px 10px;
+      border-radius: 4px;
       font-family: var(--font-display);
-      font-size: 10px;
+      font-size: 9.5px;
       font-weight: 900;
-      letter-spacing: 1.2px;
+      letter-spacing: 1.15px;
       text-transform: uppercase;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
-      animation: pulseHill 0.9s infinite alternate;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+      animation: pulseHill 1.2s ease-in-out infinite alternate;
       white-space: nowrap;
     }
+
+    body.pos-top .hill-hill-badge {
+      bottom: auto;
+      top: calc(100% + 4px);
+    }
+
     @keyframes pulseHill {
-      from { transform: scale(0.96); filter: drop-shadow(0 0 4px #ff0055); }
-      to { transform: scale(1.04); filter: drop-shadow(0 0 8px #ff0055); }
+      from { transform: scale(0.98); box-shadow: 0 2px 8px rgba(220, 38, 38, 0.45); }
+      to { transform: scale(1.03); box-shadow: 0 2px 14px rgba(239, 68, 68, 0.85); }
     }
 
     /* ==========================================================
-       3. TWO-LINE DEDICATED BOTTOM INFORMATION BAR (BLUE THEMED)
+       3. COMPACT TWO-LINE BOTTOM INFORMATION BAR
        Line 1: VENUE | MATCH TYPE
        Line 2: POT | BRAND
        ========================================================== */
     .bottom-ticker-bar {
       position: relative;
       width: 100%;
-      min-height: 54px;
+      min-height: 40px;
       height: auto;
       background: var(--ticker-bg);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 6px 24px 7px 24px;
+      padding: 5px 22px 6px 22px;
       border-top: 1px solid var(--divider-border);
       border-radius: 0 0 8px 8px;
       overflow: hidden;
+    }
+
+    body.pos-top .bottom-ticker-bar {
+      border-top: none;
+      border-bottom: 1px solid var(--divider-border);
+      border-radius: 8px 8px 0 0;
     }
 
     .ticker-content {
@@ -802,7 +853,7 @@
       align-items: center;
       justify-content: center;
       width: 100%;
-      gap: 3px;
+      gap: 2px;
     }
 
     .ticker-row {
@@ -811,15 +862,15 @@
       justify-content: center;
       width: 100%;
       white-space: nowrap;
-      gap: 18px;
-      line-height: 1.25;
+      gap: 14px;
+      line-height: 1.2;
       min-width: 0;
     }
 
     .ticker-group {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       min-width: 0;
       overflow: hidden;
       flex-shrink: 1;
@@ -829,8 +880,8 @@
       font-family: var(--font-display);
       color: var(--gold);
       font-weight: 900;
-      letter-spacing: 0.95px;
-      font-size: clamp(14px, 1.24vw, 16.5px);
+      letter-spacing: 0.9px;
+      font-size: clamp(11.5px, 1.02vw, 13.5px);
       text-transform: uppercase;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
       flex-shrink: 0;
@@ -838,25 +889,24 @@
 
     .ticker-val {
       font-family: var(--font-family);
-      color: #ffffff;
-      font-weight: 800;
-      font-size: clamp(14.5px, 1.28vw, 17px);
-      letter-spacing: 0.45px;
-      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      color: rgba(255, 255, 255, 0.94);
+      font-weight: 700;
+      font-size: clamp(12px, 1.06vw, 14px);
+      letter-spacing: 0.35px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     .ticker-divider {
-      color: #ffffff;
+      color: rgba(255, 255, 255, 0.34);
       font-family: var(--font-display);
-      font-weight: 900;
-      font-size: clamp(16px, 1.4vw, 19px);
-      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+      font-weight: 700;
+      font-size: clamp(12px, 1.05vw, 14px);
       flex-shrink: 0;
       user-select: none;
-      margin: 0 3px;
+      margin: 0 2px;
     }
 
     .is-hidden {
@@ -866,20 +916,20 @@
     .brand-group {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       font-family: var(--font-display);
       color: var(--gold);
       font-weight: 900;
-      letter-spacing: 0.95px;
-      font-size: clamp(14px, 1.24vw, 16.5px);
+      letter-spacing: 0.9px;
+      font-size: clamp(11.5px, 1.02vw, 13.5px);
       text-transform: uppercase;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
       flex-shrink: 0;
     }
 
     .kp-logo-icon {
-      width: 23px;
-      height: 19px;
+      width: 18px;
+      height: 15px;
       display: inline-block;
       vertical-align: middle;
       filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5));
@@ -971,11 +1021,33 @@
     }
 
     .compact-winner-stats {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
       font-size: 12.5px;
       font-weight: 700;
       color: #e2e8f0;
+    }
+
+    .compact-stat-sep {
+      color: rgba(255, 255, 255, 0.35);
+    }
+
+    .inline-apple-stat {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      vertical-align: middle;
+    }
+
+    .inline-apple-svg {
+      width: 14px;
+      height: 14px;
+      display: inline-block;
+      flex-shrink: 0;
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
     }
 
     /* WINNER CELEBRATION & POST-MATCH SUMMARY REPORT */
@@ -986,26 +1058,32 @@
       left: 50%;
       transform: translate(-50%, -50%);
       background: var(--winner-bg);
-      border: 3px solid var(--gold);
-      border-radius: 20px;
-      padding: 24px 34px;
+      border: 2.5px solid var(--gold);
+      border-radius: 16px;
+      padding: 24px 32px;
       text-align: center;
-      box-shadow: 0 0 50px rgba(255, 200, 0, 0.5), 0 20px 40px rgba(0,0,0,0.9);
+      box-shadow: 0 0 50px rgba(255, 200, 0, 0.42), 0 22px 48px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(255, 255, 255, 0.16);
       z-index: 100;
-      animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      animation: popIn 0.36s cubic-bezier(0.175, 0.885, 0.32, 1.275);
       min-width: 520px;
       max-width: 90vw;
     }
     @keyframes popIn {
-      0% { transform: translate(-50%, -50%) scale(0.7); opacity: 0; }
+      0% { transform: translate(-50%, -50%) scale(0.75); opacity: 0; }
       100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
     }
-    .winner-trophy { font-size: 40px; margin-bottom: 4px; filter: drop-shadow(0 4px 10px rgba(255,200,0,0.5)); }
+    .winner-trophy {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 6px;
+      filter: drop-shadow(0 4px 12px rgba(255, 200, 0, 0.45));
+    }
     .winner-title {
       font-family: var(--font-display);
-      font-size: 13.5px;
+      font-size: 13px;
       color: var(--gold);
-      letter-spacing: 2.2px;
+      letter-spacing: 2px;
       font-weight: 900;
       text-transform: uppercase;
     }
@@ -1013,26 +1091,30 @@
       font-family: var(--font-display);
       font-size: 34px;
       font-weight: 900;
-      color: #fff;
+      color: #ffffff;
       margin: 4px 0 2px 0;
-      text-shadow: 0 2px 14px rgba(255, 200, 0, 0.5);
+      text-shadow: 0 2px 14px rgba(255, 200, 0, 0.45);
       letter-spacing: 0.8px;
+      text-transform: uppercase;
     }
     .winner-subtitle {
-      font-size: 13px;
+      font-family: var(--font-family);
+      font-size: 13.5px;
       color: var(--gold-light);
       font-weight: 800;
     }
-    .winner-score-pill {
+    .winner-score-meta {
       display: inline-block;
       margin-top: 8px;
-      padding: 4px 16px;
-      background: rgba(255, 200, 0, 0.15);
-      border: 1px solid var(--gold);
-      border-radius: 20px;
-      font-size: 12.5px;
+      padding: 4px 14px;
+      background: rgba(255, 200, 0, 0.14);
+      border: 1px solid rgba(255, 200, 0, 0.65);
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
       font-weight: 800;
-      letter-spacing: 0.8px;
+      letter-spacing: 0.6px;
       color: var(--gold-light);
     }
     .winner-stats-grid {
@@ -1042,10 +1124,9 @@
       gap: 16px;
       margin-top: 14px;
       padding: 12px 18px;
-      border-top: 1px solid rgba(255, 200, 0, 0.3);
-      background: rgba(0, 0, 0, 0.35);
-      border-radius: 12px;
-      border: 1px solid rgba(56, 189, 248, 0.2);
+      background: rgba(0, 0, 0, 0.34);
+      border-radius: 10px;
+      border: 1px solid var(--divider-border);
     }
     .winner-stat-col {
       flex: 1;
@@ -1053,9 +1134,10 @@
     }
     .winner-stat-divider {
       width: 1px;
-      background: rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.14);
     }
     .winner-stat-player {
+      font-family: var(--font-display);
       font-size: 14px;
       font-weight: 900;
       color: #ffffff;
@@ -1069,11 +1151,20 @@
     .winner-stat-metric {
       font-size: 12px;
       color: #cbd5e1;
-      margin-top: 3px;
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
     }
     .winner-stat-metric strong {
       color: #ffffff;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
       font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
     .stat-lbl {
       color: rgba(255, 255, 255, 0.6);
@@ -1090,7 +1181,7 @@
       }
 
       body.pos-top #overlay-wrapper {
-        top: 30px;
+        top: 12px;
       }
 
       .score-bar {
@@ -1159,7 +1250,7 @@
       }
 
       body.pos-top #overlay-wrapper {
-        top: max(26px, env(safe-area-inset-top, 26px));
+        top: max(12px, env(safe-area-inset-top, 12px));
       }
 
       .bottom-ticker-bar {
@@ -1215,6 +1306,10 @@
         border-radius: 10px 10px 0 0;
       }
 
+      body.pos-top .score-bar {
+        border-radius: 0 0 10px 10px;
+      }
+
       .center-capsule-container {
         order: -1;
         width: 100%;
@@ -1235,9 +1330,11 @@
         letter-spacing: 0.9px;
       }
 
-      .hill-hill-badge {
+      .hill-hill-badge,
+      body.pos-top .hill-hill-badge {
         position: static;
         top: auto;
+        bottom: auto;
         padding: 2px 7px;
         font-size: 9px;
       }
@@ -1276,6 +1373,8 @@
         font-weight: 900;
         letter-spacing: 0.4px;
         white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
         overflow-wrap: anywhere;
         line-height: 1.15;
         flex: 1 1 auto;
@@ -1310,14 +1409,17 @@
       }
 
       .at-table-badge,
-      .timeout-badge {
+      .timeout-badge,
+      body.pos-top .at-table-badge,
+      body.pos-top .timeout-badge {
         position: static;
+        top: auto;
         bottom: auto;
         left: auto;
         right: auto;
         order: 2;
         border-radius: 4px;
-        border-bottom: 1.5px solid rgba(255, 240, 170, 0.9);
+        border: 1.5px solid rgba(255, 240, 170, 0.9);
         padding: 2px 7px;
         font-size: 9px;
         letter-spacing: 0.7px;
@@ -1325,8 +1427,10 @@
         transform-origin: center center;
       }
 
-      .match-timeout-banner {
+      .match-timeout-banner,
+      body.pos-top .match-timeout-banner {
         position: static;
+        top: auto;
         bottom: auto;
         margin-bottom: 0;
         padding: 3px 9px;
@@ -1342,29 +1446,33 @@
       }
 
       .bottom-ticker-bar {
-        padding: 7px 10px;
+        padding: 6px 10px;
         border-radius: 0 0 10px 10px;
       }
 
+      body.pos-top .bottom-ticker-bar {
+        border-radius: 10px 10px 0 0;
+      }
+
       .ticker-content {
-        gap: 4px;
+        gap: 3px;
       }
 
       .ticker-label,
       .ticker-val,
       .brand-group {
-        font-size: 11.5px;
-        letter-spacing: 0.4px;
+        font-size: 11px;
+        letter-spacing: 0.35px;
       }
 
       .ticker-divider {
-        font-size: 12px;
+        font-size: 11px;
         margin: 0 1px;
       }
 
       .kp-logo-icon {
-        width: 18px;
-        height: 15px;
+        width: 16px;
+        height: 13px;
       }
 
       #winner-banner {
@@ -1452,12 +1560,29 @@
       <!-- COMPACT NON-BLOCKING WINNER STRIP (Shown when winnerBannerStyle = 'compact') -->
       <div id="compact-winner-strip" role="status" aria-live="polite">
         <div class="compact-winner-left">
-          <span class="compact-winner-kicker">🏆 MATCH WINNER</span>
+          <span class="compact-winner-kicker">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
+            </svg>
+            <span>MATCH WINNER</span>
+          </span>
           <span id="compactWinnerName" class="compact-winner-name">PLAYER 1</span>
         </div>
         <div class="compact-winner-right">
           <span id="compactWinnerMeta" class="compact-winner-score">5 - 0 · RACE TO 5</span>
-          <span id="compactWinnerStats" class="compact-winner-stats"></span>
+          <span id="compactWinnerStats" class="compact-winner-stats">
+            <span id="compactWinnerWinRate">WIN 0%</span>
+            <span class="compact-stat-sep">·</span>
+            <span class="inline-apple-stat" title="Break &amp; Run">
+              <svg class="inline-apple-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6.2c-.3-1.7.3-3.2 1.7-4.1" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/><path d="M12.5 5.4c1.3-2 3.8-2.6 5.4-1.7-.4 2-2.5 3.1-5.4 1.7Z" fill="#86efac"/><path d="M12 6.6c-1.7 0-2.7-.7-4.1-.7C5.1 5.9 3.3 8.2 3.3 11.4c0 4.8 3.2 9.9 6.2 9.9 1.1 0 1.7-.5 2.5-.5s1.4.5 2.5.5c3 0 6.2-5.1 6.2-9.9 0-3.2-1.8-5.5-4.6-5.5-1.4 0-2.4.7-4.1.7Z" fill="#22c55e" stroke="rgba(255,255,255,0.45)" stroke-width="0.9"/></svg>
+              <span id="compactWinnerBR">0</span>
+            </span>
+            <span class="compact-stat-sep">·</span>
+            <span class="inline-apple-stat" title="One Visit Clearance">
+              <svg class="inline-apple-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6.2c-.3-1.7.3-3.2 1.7-4.1" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/><path d="M12.5 5.4c1.3-2 3.8-2.6 5.4-1.7-.4 2-2.5 3.1-5.4 1.7Z" fill="#4ade80"/><path d="M12 6.6c-1.7 0-2.7-.7-4.1-.7C5.1 5.9 3.3 8.2 3.3 11.4c0 4.8 3.2 9.9 6.2 9.9 1.1 0 1.7-.5 2.5-.5s1.4.5 2.5.5c3 0 6.2-5.1 6.2-9.9 0-3.2-1.8-5.5-4.6-5.5-1.4 0-2.4.7-4.1.7Z" fill="#ef4444" stroke="rgba(255,255,255,0.45)" stroke-width="0.9"/></svg>
+              <span id="compactWinnerApples">0</span>
+            </span>
+          </span>
         </div>
       </div>
 
@@ -1519,7 +1644,7 @@
             <span>PLAYERS ON TIMEOUT</span>
             <span id="matchTimeoutTimer" class="timeout-timer-val">05:00</span>
           </div>
-          <div id="hillHillBadge" class="hill-hill-badge">⚡ HILL - HILL ⚡</div>
+          <div id="hillHillBadge" class="hill-hill-badge">HILL-HILL · DECIDING FRAME</div>
           <div class="race-capsule">
             <span id="raceText" class="race-text">RACE TO 5</span>
           </div>
@@ -1625,19 +1750,40 @@
 
     <!-- WINNER CELEBRATION & POST-MATCH SUMMARY REPORT -->
     <div id="winner-banner">
-      <div class="winner-trophy">🏆</div>
+      <div class="winner-trophy" aria-hidden="true">
+        <svg width="42" height="42" viewBox="0 0 24 24" fill="none">
+          <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" stroke="#ffc800" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" stroke="#ffc800" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4 22h16" stroke="#ffe885" stroke-width="2" stroke-linecap="round"/>
+          <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" stroke="#ffc800" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" stroke="#ffc800" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" fill="rgba(255,200,0,0.22)" stroke="#ffe885" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
       <div class="winner-title">MATCH CONCLUDED · POST-MATCH REPORT</div>
       <div id="winnerPlayerName" class="winner-player-name">PLAYER 1</div>
       <div id="winnerDetails" class="winner-subtitle">VICTORY REACHED · CHALLENGE MATCH</div>
-      <div id="winnerScoreStats" class="winner-score-pill">TOTAL FRAMES PLAYED: 0 · MARGIN: +0</div>
+      <div id="winnerScoreStats" class="winner-score-meta">TOTAL FRAMES PLAYED: 0 · MARGIN: +0</div>
 
       <!-- Post-Match Head-to-Head Performance Stats Grid -->
       <div id="winnerStatsGrid" class="winner-stats-grid">
         <div class="winner-stat-col">
           <div id="wStatP1Name" class="winner-stat-player">PLAYER 1</div>
           <div class="winner-stat-metric"><span class="stat-lbl">Win Rate:</span> <strong id="wStatP1WinRate">0%</strong></div>
-          <div class="winner-stat-metric"><span class="stat-lbl">Break &amp; Run:</span> <strong id="wStatP1BR">🍏 0</strong></div>
-          <div class="winner-stat-metric"><span class="stat-lbl">One Visit:</span> <strong id="wStatP1Apples">🍎 0</strong></div>
+          <div class="winner-stat-metric">
+            <span class="stat-lbl">Break &amp; Run:</span>
+            <strong>
+              <svg class="inline-apple-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6.2c-.3-1.7.3-3.2 1.7-4.1" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/><path d="M12.5 5.4c1.3-2 3.8-2.6 5.4-1.7-.4 2-2.5 3.1-5.4 1.7Z" fill="#86efac"/><path d="M12 6.6c-1.7 0-2.7-.7-4.1-.7C5.1 5.9 3.3 8.2 3.3 11.4c0 4.8 3.2 9.9 6.2 9.9 1.1 0 1.7-.5 2.5-.5s1.4.5 2.5.5c3 0 6.2-5.1 6.2-9.9 0-3.2-1.8-5.5-4.6-5.5-1.4 0-2.4.7-4.1.7Z" fill="#22c55e" stroke="rgba(255,255,255,0.45)" stroke-width="0.9"/></svg>
+              <span id="wStatP1BR">0</span>
+            </strong>
+          </div>
+          <div class="winner-stat-metric">
+            <span class="stat-lbl">One Visit:</span>
+            <strong>
+              <svg class="inline-apple-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6.2c-.3-1.7.3-3.2 1.7-4.1" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/><path d="M12.5 5.4c1.3-2 3.8-2.6 5.4-1.7-.4 2-2.5 3.1-5.4 1.7Z" fill="#4ade80"/><path d="M12 6.6c-1.7 0-2.7-.7-4.1-.7C5.1 5.9 3.3 8.2 3.3 11.4c0 4.8 3.2 9.9 6.2 9.9 1.1 0 1.7-.5 2.5-.5s1.4.5 2.5.5c3 0 6.2-5.1 6.2-9.9 0-3.2-1.8-5.5-4.6-5.5-1.4 0-2.4.7-4.1.7Z" fill="#ef4444" stroke="rgba(255,255,255,0.45)" stroke-width="0.9"/></svg>
+              <span id="wStatP1Apples">0</span>
+            </strong>
+          </div>
         </div>
 
         <div class="winner-stat-divider"></div>
@@ -1645,8 +1791,20 @@
         <div class="winner-stat-col">
           <div id="wStatP2Name" class="winner-stat-player">PLAYER 2</div>
           <div class="winner-stat-metric"><span class="stat-lbl">Win Rate:</span> <strong id="wStatP2WinRate">0%</strong></div>
-          <div class="winner-stat-metric"><span class="stat-lbl">Break &amp; Run:</span> <strong id="wStatP2BR">🍏 0</strong></div>
-          <div class="winner-stat-metric"><span class="stat-lbl">One Visit:</span> <strong id="wStatP2Apples">🍎 0</strong></div>
+          <div class="winner-stat-metric">
+            <span class="stat-lbl">Break &amp; Run:</span>
+            <strong>
+              <svg class="inline-apple-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6.2c-.3-1.7.3-3.2 1.7-4.1" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/><path d="M12.5 5.4c1.3-2 3.8-2.6 5.4-1.7-.4 2-2.5 3.1-5.4 1.7Z" fill="#86efac"/><path d="M12 6.6c-1.7 0-2.7-.7-4.1-.7C5.1 5.9 3.3 8.2 3.3 11.4c0 4.8 3.2 9.9 6.2 9.9 1.1 0 1.7-.5 2.5-.5s1.4.5 2.5.5c3 0 6.2-5.1 6.2-9.9 0-3.2-1.8-5.5-4.6-5.5-1.4 0-2.4.7-4.1.7Z" fill="#22c55e" stroke="rgba(255,255,255,0.45)" stroke-width="0.9"/></svg>
+              <span id="wStatP2BR">0</span>
+            </strong>
+          </div>
+          <div class="winner-stat-metric">
+            <span class="stat-lbl">One Visit:</span>
+            <strong>
+              <svg class="inline-apple-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6.2c-.3-1.7.3-3.2 1.7-4.1" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/><path d="M12.5 5.4c1.3-2 3.8-2.6 5.4-1.7-.4 2-2.5 3.1-5.4 1.7Z" fill="#4ade80"/><path d="M12 6.6c-1.7 0-2.7-.7-4.1-.7C5.1 5.9 3.3 8.2 3.3 11.4c0 4.8 3.2 9.9 6.2 9.9 1.1 0 1.7-.5 2.5-.5s1.4.5 2.5.5c3 0 6.2-5.1 6.2-9.9 0-3.2-1.8-5.5-4.6-5.5-1.4 0-2.4.7-4.1.7Z" fill="#ef4444" stroke="rgba(255,255,255,0.45)" stroke-width="0.9"/></svg>
+              <span id="wStatP2Apples">0</span>
+            </strong>
+          </div>
         </div>
       </div>
     </div>
@@ -1990,14 +2148,14 @@
         if ($("wStatP1Name")) {
           $("wStatP1Name").textContent = stripBoldMarkers(state.name1 || "PLAYER 1");
           $("wStatP1WinRate").textContent = `${p1WinRate}% (${s1}/${totalFrames})`;
-          $("wStatP1BR").textContent = `🍏 ${p1BR}`;
-          $("wStatP1Apples").textContent = `🍎 ${p1Red}`;
+          $("wStatP1BR").textContent = String(p1BR);
+          $("wStatP1Apples").textContent = String(p1Red);
         }
         if ($("wStatP2Name")) {
           $("wStatP2Name").textContent = stripBoldMarkers(state.name2 || "PLAYER 2");
           $("wStatP2WinRate").textContent = `${p2WinRate}% (${s2}/${totalFrames})`;
-          $("wStatP2BR").textContent = `🍏 ${p2BR}`;
-          $("wStatP2Apples").textContent = `🍎 ${p2Red}`;
+          $("wStatP2BR").textContent = String(p2BR);
+          $("wStatP2Apples").textContent = String(p2Red);
         }
 
         if ($("compactWinnerName")) {
@@ -2006,8 +2164,14 @@
         if ($("compactWinnerMeta")) {
           $("compactWinnerMeta").textContent = `${winScore} - ${loseScore} · RACE TO ${race}`;
         }
-        if ($("compactWinnerStats")) {
-          $("compactWinnerStats").textContent = `WIN ${winRate}% · 🍏 ${winBR} · 🍎 ${winApples}`;
+        if ($("compactWinnerWinRate")) {
+          $("compactWinnerWinRate").textContent = `WIN ${winRate}%`;
+        }
+        if ($("compactWinnerBR")) {
+          $("compactWinnerBR").textContent = String(winBR);
+        }
+        if ($("compactWinnerApples")) {
+          $("compactWinnerApples").textContent = String(winApples);
         }
 
         if (bannerStyle === "off") {
