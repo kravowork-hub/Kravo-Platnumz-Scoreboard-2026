@@ -186,6 +186,7 @@ export default function App() {
     adminStatus,
     adminToken,
     adminUnlocked,
+    refreshAdminStatus,
     claimAdminHub,
     unlockAdminHub,
     lockAdminHub,
@@ -394,17 +395,19 @@ export default function App() {
   const handleClaimAdminHub = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdminAuthError(null);
-    if (adminClaimInput.trim().length < 6) {
+    const trimmed = adminClaimInput.trim();
+    const confirmTrimmed = adminClaimConfirm.trim();
+    if (trimmed.length < 6) {
       setAdminAuthError('Admin passcode must be at least 6 characters.');
       return;
     }
-    if (adminClaimInput !== adminClaimConfirm) {
+    if (trimmed !== confirmTrimmed) {
       setAdminAuthError('Passcodes do not match.');
       return;
     }
     setAdminAuthBusy(true);
     try {
-      await claimAdminHub(adminClaimInput);
+      await claimAdminHub(trimmed);
       setAdminClaimInput('');
       setAdminClaimConfirm('');
       showToast('Admin Hub claimed & unlocked!');
@@ -3777,6 +3780,31 @@ Generated on: ${new Date().toLocaleString()}`;
                 <RefreshCw className="w-6 h-6 animate-spin mx-auto text-rose-400" />
                 <p className="text-xs text-slate-400">Checking Admin Hub security status…</p>
               </div>
+            ) : adminStatus.apiUnavailable ? (
+              <div className="max-w-lg mx-auto bg-slate-900/95 border border-rose-500/40 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-4">
+                <div className="flex items-center gap-3.5 border-b border-slate-800 pb-4">
+                  <div className="w-12 h-12 rounded-2xl bg-rose-600/20 border border-rose-500/40 flex items-center justify-center text-rose-400 shrink-0">
+                    <ShieldAlert className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-black text-white">Admin Hub API Unavailable</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {adminStatus.apiError || 'Could not reach the backend API routes (/api/admin/status).'}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Ensure the latest serverless <span className="font-mono text-amber-300">/api</span> functions and <span className="font-mono text-amber-300">vercel.json</span> are deployed, or use the full workspace server URL.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => refreshAdminStatus()}
+                  className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs shadow-lg shadow-rose-600/30 flex items-center justify-center gap-2 transition active:scale-95"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Retry Connection</span>
+                </button>
+              </div>
             ) : !adminStatus.configured ? (
               /* FIRST-RUN ADMIN CLAIM / SETUP */
               <div className="max-w-lg mx-auto bg-slate-900/95 border border-rose-500/40 rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5">
@@ -3928,6 +3956,11 @@ Generated on: ${new Date().toLocaleString()}`;
                         <p className="text-xs text-slate-300 mt-0.5">
                           Create passcode-protected accounts with isolated <span className="font-mono text-amber-300">/u/&lt;slug&gt;</span> controller links and dedicated OBS overlays.
                         </p>
+                        {adminStatus.platform === 'vercel' && adminStatus.persistentStorage === false && (
+                          <p className="text-[11px] text-amber-300/90 mt-1">
+                            Serverless memory mode active: connect Upstash Redis / Vercel KV (or set ADMIN_PASSCODE) in Vercel Environment Variables to keep created accounts permanently across restarts.
+                          </p>
+                        )}
                       </div>
                     </div>
 

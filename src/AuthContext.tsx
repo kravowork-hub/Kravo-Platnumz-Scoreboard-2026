@@ -23,6 +23,10 @@ export interface AdminStatus {
   configured: boolean;
   envConfigured: boolean;
   loading: boolean;
+  apiUnavailable?: boolean;
+  apiError?: string;
+  persistentStorage?: boolean;
+  platform?: string;
 }
 
 export interface CreateAccountInput {
@@ -32,6 +36,23 @@ export interface CreateAccountInput {
   brandName?: string;
   defaultVenue?: string;
   overlayTheme?: OverlayThemePreset;
+}
+
+async function parseApiJson<T = any>(res: Response): Promise<T> {
+  const raw = await res.text();
+  if (!raw || !raw.trim()) {
+    throw new Error(`Empty response from server (HTTP ${res.status}).`);
+  }
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    if (res.status === 404) {
+      throw new Error(
+        'Backend API route not found (HTTP 404). Make sure the server or Vercel API functions are deployed.'
+      );
+    }
+    throw new Error(`Unexpected server response (HTTP ${res.status}). Please refresh and try again.`);
+  }
 }
 
 interface AuthContextType {
@@ -136,6 +157,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     configured: false,
     envConfigured: false,
     loading: true,
+    apiUnavailable: false,
   });
   const [adminToken, setAdminToken] = useState<string | null>(null);
 
@@ -168,7 +190,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAccountLoading(true);
     try {
       const res = await fetch(`/api/accounts/${encodeURIComponent(accountSlug)}/info`, { cache: 'no-store' });
-      const data = await res.json();
+      const data = await parseApiJson<any>(res);
       if (!res.ok || !data?.success || !data?.account) {
         setAccountInfo(null);
         setAccountNotFound(true);
@@ -196,21 +218,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const headers: Record<string, string> = {};
       if (adminToken) headers['Authorization'] = `Bearer ${adminToken}`;
       const res = await fetch('/api/admin/status', { headers, cache: 'no-store' });
-      const data = await res.json();
+      const data = await parseApiJson<any>(res);
       if (res.ok && data?.success) {
         setAdminStatus({
           configured: Boolean(data.configured),
           envConfigured: Boolean(data.envConfigured),
           loading: false,
+          apiUnavailable: false,
+          apiError: undefined,
+          persistentStorage: data.persistentStorage !== false,
+          platform: typeof data.platform === 'string' ? data.platform : undefined,
         });
         if (adminToken && !data.unlocked) {
           setAdminToken(null);
         }
       } else {
-        setAdminStatus((prev) => ({ ...prev, loading: false }));
+        setAdminStatus((prev) => ({
+          ...prev,
+          loading: false,
+          apiUnavailable: true,
+          apiError: data?.error || `Admin service unavailable (HTTP ${res.status}).`,
+        }));
       }
-    } catch {
-      setAdminStatus((prev) => ({ ...prev, loading: false }));
+    } catch (err: any) {
+      setAdminStatus((prev) => ({
+        ...prev,
+        loading: false,
+        apiUnavailable: true,
+        apiError: err?.message || 'Unable to reach Admin Hub server endpoint.',
+      }));
     }
   }, [adminToken]);
 
@@ -245,7 +281,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passcode }),
       });
-      const data = await res.json();
+      const data = await parseApiJson<any>(res);
       if (!res.ok || !data?.success || !data?.token) {
         throw new Error(data?.error || 'Incorrect passcode.');
       }
@@ -276,7 +312,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      const data = await parseApiJson<any>(res);
       if (!res.ok || !data?.success) {
         throw new Error(data?.error || 'Failed to save branding.');
       }
@@ -292,12 +328,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passcode }),
     });
-    const data = await res.json();
+    const data = await parseApiJson<any>(res);
     if (!res.ok || !data?.success || !data?.token) {
       throw new Error(data?.error || 'Failed to claim Admin Hub.');
     }
     setAdminToken(data.token);
-    setAdminStatus({ configured: true, envConfigured: false, loading: false });
+    setAdminStatus((prev) => ({
+      ...prev,
+      configured: true,
+      envConfigured: false,
+      loading: false,
+      apiUnavailable: false,
+      apiError: undefined,
+    }));
   }, []);
 
   const unlockAdminHub = useCallback(async (passcode: string) => {
@@ -306,7 +349,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passcode }),
     });
-    const data = await res.json();
+    const data = await parseApiJson<any>(res);
     if (!res.ok || !data?.success || !data?.token) {
       throw new Error(data?.error || 'Incorrect admin passcode.');
     }
@@ -328,7 +371,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         body: JSON.stringify({ currentPasscode, newPasscode }),
       });
-      const data = await res.json();
+      const data = await parseApiJson<any>(res);
       if (!res.ok || !data?.success) {
         throw new Error(data?.error || 'Failed to update admin passcode.');
       }
@@ -342,7 +385,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       headers: { Authorization: `Bearer ${adminToken}` },
       cache: 'no-store',
     });
-    const data = await res.json();
+    const data = await parseApiJson<any>(res);
     if (!res.ok || !data?.success) {
       if (res.status === 401) setAdminToken(null);
       throw new Error(data?.error || 'Failed to load accounts.');
@@ -361,7 +404,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         body: JSON.stringify(input),
       });
-      const data = await res.json();
+      const data = await parseApiJson<any>(res);
       if (!res.ok || !data?.success) {
         if (res.status === 401) setAdminToken(null);
         throw new Error(data?.error || 'Failed to create account.');
@@ -382,7 +425,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         body: JSON.stringify({ passcode }),
       });
-      const data = await res.json();
+      const data = await parseApiJson<any>(res);
       if (!res.ok || !data?.success) {
         if (res.status === 401) setAdminToken(null);
         throw new Error(data?.error || 'Failed to reset passcode.');
@@ -403,7 +446,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         body: JSON.stringify({ status, reason }),
       });
-      const data = await res.json();
+      const data = await parseApiJson<any>(res);
       if (!res.ok || !data?.success) {
         if (res.status === 401) setAdminToken(null);
         throw new Error(data?.error || 'Failed to update account status.');
@@ -420,7 +463,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         method: 'DELETE',
         headers: { Authorization: `Bearer ${adminToken}` },
       });
-      const data = await res.json();
+      const data = await parseApiJson<any>(res);
       if (!res.ok || !data?.success) {
         if (res.status === 401) setAdminToken(null);
         throw new Error(data?.error || 'Failed to delete account.');

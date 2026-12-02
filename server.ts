@@ -526,7 +526,14 @@ async function startServer() {
     const verified = verifyAuthToken(token);
     const unlocked = Boolean(verified && verified.role === 'admin');
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ success: true, configured, envConfigured, unlocked });
+    res.json({
+      success: true,
+      configured,
+      envConfigured,
+      unlocked,
+      persistentStorage: true,
+      platform: 'node'
+    });
   });
 
   app.post('/api/admin/claim', async (req, res) => {

@@ -3,16 +3,30 @@
   "framework": "vite",
   "cleanUrls": true,
   "rewrites": [
+    { "source": "/api/admin/(.*)", "destination": "/api/portal" },
+    { "source": "/api/admin", "destination": "/api/portal" },
+    { "source": "/api/accounts/(.*)", "destination": "/api/portal" },
+    { "source": "/api/accounts", "destination": "/api/portal" },
+    { "source": "/api/firebase-config", "destination": "/api/portal" },
     { "source": "/api/sync/(.*)", "destination": "/api/sync" },
     { "source": "/api/sync", "destination": "/api/sync" },
-    { "source": "/overlay.html", "destination": "/overlay.html" }
+    { "source": "/overlay.html", "destination": "/overlay.html" },
+    { "source": "/u/(.*)", "destination": "/index.html" }
   ],
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/overlay.html",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },
-        { "key": "Access-Control-Allow-Methods", "value": "GET, POST, OPTIONS, PUT, DELETE" },
+        { "key": "Access-Control-Allow-Methods", "value": "GET, OPTIONS" },
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/api/sync/(.*)",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Access-Control-Allow-Methods", "value": "GET, POST, OPTIONS" },
         { "key": "Access-Control-Allow-Headers", "value": "Content-Type, Authorization, X-Requested-With" }
       ]
     }
