@@ -879,7 +879,7 @@ export default function App() {
   const setTimeoutState = (target: 0 | 1 | 2 | 3, durationOverride?: number) => {
     const prev = latestStateRef.current;
     const current = prev.timeoutPlayer || 0;
-    const nextTimeout: 0 | 1 | 2 | 3 = target !== 0 && current === target ? 0 : target;
+    const nextTimeout: 0 | 1 | 2 | 3 = target === 0 ? 0 : (current > 0 ? 0 : 3);
     const durationSec = durationOverride !== undefined
       ? durationOverride
       : (prev.timeoutDurationSec !== undefined ? prev.timeoutDurationSec : 300);
@@ -895,11 +895,8 @@ export default function App() {
     syncState(updated, true);
     if (nextTimeout === 0) {
       showToast('Timeout ended — Match resumed');
-    } else if (nextTimeout === 3) {
-      showToast('Players are on a timeout');
     } else {
-      const rawName = nextTimeout === 1 ? (prev.name1 || 'PLAYER 1') : (prev.name2 || 'PLAYER 2');
-      showToast(`${stripNameBoldMarkers(rawName)} is on a timeout`);
+      showToast('Players are on a timeout');
     }
   };
 
@@ -1484,8 +1481,8 @@ Generated on: ${new Date().toLocaleString()}`;
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-base sm:text-lg font-black text-white tracking-wide">POST-MATCH SUMMARY REPORT</h3>
-                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${isMatchConcluded ? 'bg-amber-400 text-slate-950 shadow-sm' : 'bg-blue-900/60 text-blue-200 border border-blue-500/40'}`}>
+                    <h3 className="font-display text-lg sm:text-xl font-extrabold text-white tracking-wide uppercase">POST-MATCH SUMMARY REPORT</h3>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${isMatchConcluded ? 'bg-amber-400 text-slate-950 shadow-sm' : 'bg-slate-800 text-slate-300 border border-slate-700'}`}>
                       {isMatchConcluded ? 'Official Result' : 'In Progress'}
                     </span>
                   </div>
@@ -1516,36 +1513,36 @@ Generated on: ${new Date().toLocaleString()}`;
                   </div>
                   <div className="flex items-center justify-center gap-2.5">
                     <FlagBadge codeOrFlag={winnerFlag} alt={winner || ''} size="md" />
-                    <h2 className="text-2xl sm:text-3xl font-black text-white tracking-wide">
+                    <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-wide uppercase">
                       {stripNameBoldMarkers(winner || '')}
                     </h2>
                   </div>
                   <div className="text-xs text-slate-300 font-medium">
-                    Defeated <strong className="text-white">{stripNameBoldMarkers(runnerUp || '')}</strong> by <strong className="text-amber-300">+{frameMargin} frame{frameMargin === 1 ? '' : 's'}</strong>
+                    Defeated <strong className="text-white">{stripNameBoldMarkers(runnerUp || '')}</strong> by <strong className="text-amber-300 tabular-nums">+{frameMargin} frame{frameMargin === 1 ? '' : 's'}</strong>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-1">
-                  <div className="text-xs text-amber-300 font-bold uppercase tracking-wider">LIVE MATCH STANDINGS</div>
-                  <div className="text-xl sm:text-2xl font-black text-white">
+                  <div className="text-xs text-slate-400 font-bold uppercase tracking-wider">LIVE MATCH STANDINGS</div>
+                  <div className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-wide uppercase">
                     {state.score1 > state.score2 ? `${stripNameBoldMarkers(state.name1)} Leads` : state.score2 > state.score1 ? `${stripNameBoldMarkers(state.name2)} Leads` : 'Match Tied'}
                   </div>
                 </div>
               )}
 
               {/* Large Score Capsule & Race */}
-              <div className="mt-3.5 inline-flex items-center gap-3 sm:gap-4 bg-slate-950/80 border border-amber-400/30 rounded-2xl px-5 py-2.5 shadow-inner">
+              <div className="mt-3.5 inline-flex items-center gap-3 sm:gap-4 bg-slate-950/80 border border-slate-700/70 rounded-2xl px-5 py-2.5 shadow-inner">
                 <div className="text-center">
                   <span className="text-[10px] text-slate-400 font-bold block truncate max-w-[100px]">{stripNameBoldMarkers(state.name1)}</span>
-                  <span className="text-2xl sm:text-3xl font-black text-white font-mono">{state.score1}</span>
+                  <span className="font-display text-3xl sm:text-4xl font-extrabold text-white tabular-nums leading-none">{state.score1}</span>
                 </div>
                 <div className="text-center px-1">
-                  <span className="text-xs font-black text-amber-400 block tracking-widest uppercase">VS</span>
-                  <span className="text-[11px] text-slate-200 font-black uppercase tracking-wider">Race to {raceTarget}</span>
+                  <span className="font-display text-xs font-extrabold text-amber-400 block tracking-widest uppercase">VS</span>
+                  <span className="font-display text-xs text-slate-200 font-extrabold uppercase tracking-wider tabular-nums">Race to {raceTarget}</span>
                 </div>
                 <div className="text-center">
                   <span className="text-[10px] text-slate-400 font-bold block truncate max-w-[100px]">{stripNameBoldMarkers(state.name2)}</span>
-                  <span className="text-2xl sm:text-3xl font-black text-white font-mono">{state.score2}</span>
+                  <span className="font-display text-3xl sm:text-4xl font-extrabold text-white tabular-nums leading-none">{state.score2}</span>
                 </div>
               </div>
 
@@ -1593,23 +1590,23 @@ Generated on: ${new Date().toLocaleString()}`;
 
               {/* Stat Row 1: Frames Won */}
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2 bg-slate-950/60 rounded-xl p-2 sm:p-2.5 border border-slate-800/80">
-                <div className="text-center font-black text-base font-mono text-blue-400">{state.score1}</div>
+                <div className="text-center font-black text-base font-mono tabular-nums text-white">{state.score1}</div>
                 <div className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase text-center min-w-[85px] sm:min-w-[120px]">Frames Won</div>
-                <div className="text-center font-black text-base font-mono text-blue-400">{state.score2}</div>
+                <div className="text-center font-black text-base font-mono tabular-nums text-white">{state.score2}</div>
               </div>
 
               {/* Stat Row 2: Win Rate % with Bar */}
               <div className="space-y-1.5 bg-slate-950/60 rounded-xl p-2 sm:p-2.5 border border-slate-800/80">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2">
-                  <div className="text-center font-black font-mono text-sm text-amber-300">{winRate1}%</div>
+                  <div className="text-center font-black font-mono tabular-nums text-sm text-slate-200">{winRate1}%</div>
                   <div className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase text-center min-w-[85px] sm:min-w-[120px]">Frame Win Rate</div>
-                  <div className="text-center font-black font-mono text-sm text-amber-300">{winRate2}%</div>
+                  <div className="text-center font-black font-mono tabular-nums text-sm text-slate-200">{winRate2}%</div>
                 </div>
                 {/* Visual Ratio Bar */}
                 <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden flex">
                   <div
                     style={{ width: `${Math.max(5, Math.min(95, totalFrames > 0 ? (state.score1 / totalFrames) * 100 : 50))}%` }}
-                    className="bg-gradient-to-r from-blue-500 to-cyan-400 h-full transition-all duration-500"
+                    className="bg-gradient-to-r from-slate-300 to-slate-100 h-full transition-all duration-500"
                   />
                   <div
                     style={{ width: `${Math.max(5, Math.min(95, totalFrames > 0 ? (state.score2 / totalFrames) * 100 : 50))}%` }}
@@ -1620,27 +1617,27 @@ Generated on: ${new Date().toLocaleString()}`;
 
               {/* Stat Row 3: Break & Runs (Green Apples 🍏) */}
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2 bg-slate-950/60 rounded-xl p-2 sm:p-2.5 border border-slate-800/80">
-                <div className="text-center font-black text-sm text-emerald-400">
-                  🍏 {effectiveBR1} <span className="text-[10px] text-slate-400 block sm:inline font-normal">({brRate1}% of wins)</span>
+                <div className="text-center font-black text-sm font-mono tabular-nums text-emerald-400">
+                  🍏 {effectiveBR1} <span className="font-sans text-[10px] text-slate-400 block sm:inline font-normal">({brRate1}% of wins)</span>
                 </div>
                 <div className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase text-center min-w-[92px] sm:min-w-[130px]">Break & Runs (🍏)</div>
-                <div className="text-center font-black text-sm text-emerald-400">
-                  🍏 {effectiveBR2} <span className="text-[10px] text-slate-400 block sm:inline font-normal">({brRate2}% of wins)</span>
+                <div className="text-center font-black text-sm font-mono tabular-nums text-emerald-400">
+                  🍏 {effectiveBR2} <span className="font-sans text-[10px] text-slate-400 block sm:inline font-normal">({brRate2}% of wins)</span>
                 </div>
               </div>
 
               {/* Stat Row 4: One Visit Clearances (Red Apples 🍎) */}
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2 bg-slate-950/60 rounded-xl p-2 sm:p-2.5 border border-slate-800/80">
-                <div className="text-center font-black text-sm text-red-400">🍎 {state.appleRed1 || 0}</div>
+                <div className="text-center font-black text-sm font-mono tabular-nums text-red-400">🍎 {state.appleRed1 || 0}</div>
                 <div className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase text-center min-w-[92px] sm:min-w-[130px]">One Visit (🍎)</div>
-                <div className="text-center font-black text-sm text-red-400">🍎 {state.appleRed2 || 0}</div>
+                <div className="text-center font-black text-sm font-mono tabular-nums text-red-400">🍎 {state.appleRed2 || 0}</div>
               </div>
 
               {/* Stat Row 5: Total Apple Honors */}
-              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2 bg-gradient-to-r from-amber-950/30 via-slate-950 to-amber-950/30 rounded-xl p-2 sm:p-2.5 border border-amber-500/30">
-                <div className="text-center font-black text-sm text-amber-300 font-mono">{totalApples1}</div>
-                <div className="text-[10px] sm:text-[11px] font-black text-amber-400 uppercase text-center min-w-[92px] sm:min-w-[130px]">Total Apples</div>
-                <div className="text-center font-black text-sm text-amber-300 font-mono">{totalApples2}</div>
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2 bg-slate-950 rounded-xl p-2 sm:p-2.5 border border-slate-800">
+                <div className="text-center font-black text-sm text-white font-mono tabular-nums">{totalApples1}</div>
+                <div className="text-[10px] sm:text-[11px] font-bold text-slate-300 uppercase text-center min-w-[92px] sm:min-w-[130px]">Total Apples</div>
+                <div className="text-center font-black text-sm text-white font-mono tabular-nums">{totalApples2}</div>
               </div>
             </div>
 
@@ -1721,17 +1718,16 @@ Generated on: ${new Date().toLocaleString()}`;
       <header className="bg-slate-900/95 border-b border-slate-800/80 px-3 sm:px-4 py-2 sticky top-0 z-40 backdrop-blur-md">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 via-amber-600 to-blue-700 flex items-center justify-center font-black text-slate-950 text-sm shadow-md shadow-amber-500/20 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center font-display font-extrabold text-amber-400 text-base shadow-sm shrink-0">
               P
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <h1 className="text-xs sm:text-sm font-black tracking-wide text-white truncate">PLATNUMZ SCOREBOARD</h1>
-                <span className="hidden sm:inline-flex text-[9px] bg-amber-400/20 text-amber-300 border border-amber-400/30 px-1.5 py-0.5 rounded-full font-bold shrink-0">
-                  PRO CUESPORT
-                </span>
+              <div className="flex items-center gap-2">
+                <h1 className="font-display text-base sm:text-lg font-extrabold tracking-wide text-white truncate leading-none">
+                  PLATNUMZ SCOREBOARD
+                </h1>
               </div>
-              <p className="hidden sm:block text-[10px] text-slate-400 truncate">Master Controller & OBS Overlay Synchronizer</p>
+              <p className="hidden sm:block text-[10px] text-slate-400 truncate mt-0.5">Pro Cuesport · Master Controller &amp; OBS Synchronizer</p>
             </div>
           </div>
 
@@ -1744,7 +1740,7 @@ Generated on: ${new Date().toLocaleString()}`;
                 showToast('Reconnecting real-time sync channels…');
               }}
               title="Tap to refresh & reconnect real-time sync channels"
-              className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded-full bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[10px] sm:text-[11px] font-bold transition active:scale-95"
+              className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1 min-h-[32px] sm:min-h-0 rounded-full bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[10px] sm:text-[11px] font-semibold transition active:scale-95"
             >
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
@@ -1769,7 +1765,7 @@ Generated on: ${new Date().toLocaleString()}`;
               className={`min-h-[36px] sm:min-h-0 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition border ${
                 isMatchConcluded
                   ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-300 font-black shadow-md shadow-amber-500/20 animate-pulse'
-                  : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-slate-700'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
               }`}
               title="View Post-Match Summary Report & Performance Statistics"
             >
@@ -1782,13 +1778,13 @@ Generated on: ${new Date().toLocaleString()}`;
             {currentUser ? (
               <button
                 onClick={() => setActiveTab('account')}
-                className="min-h-[36px] sm:min-h-0 flex items-center gap-2 px-2.5 py-1 rounded-lg bg-blue-950/80 hover:bg-blue-900 border border-blue-500/40 text-blue-200 text-xs font-bold transition"
+                className="min-h-[36px] sm:min-h-0 flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition"
                 title="Account & Branding Settings"
               >
                 {currentUser.photoURL ? (
-                  <img src={currentUser.photoURL} alt="User" className="w-5 h-5 rounded-full object-cover border border-amber-400" />
+                  <img src={currentUser.photoURL} alt="User" className="w-5 h-5 rounded-full object-cover border border-slate-500" />
                 ) : (
-                  <User className="w-3.5 h-3.5 text-amber-400" />
+                  <User className="w-3.5 h-3.5 text-slate-300" />
                 )}
                 <span className="hidden sm:inline truncate max-w-[110px]">{userProfile?.brandName || currentUser.displayName || 'My Profile'}</span>
               </button>
@@ -1802,7 +1798,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     showToast('Sign-in cancelled or failed');
                   }
                 }}
-                className="min-h-[36px] sm:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 hover:brightness-110 text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 transition active:scale-95"
+                className="min-h-[36px] sm:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-950 font-bold text-xs shadow-sm transition active:scale-95"
                 title="Sign in with Google to personalize your branding"
               >
                 <LogIn className="w-3.5 h-3.5 text-slate-950" />
@@ -1990,18 +1986,14 @@ Generated on: ${new Date().toLocaleString()}`;
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-black uppercase tracking-wider text-orange-200">
-                    {state.timeoutPlayer === 3
-                      ? 'PLAYERS ON TIMEOUT'
-                      : state.timeoutPlayer === 1
-                        ? `${stripNameBoldMarkers(state.name1 || 'PLAYER 1')} ON TIMEOUT`
-                        : `${stripNameBoldMarkers(state.name2 || 'PLAYER 2')} ON TIMEOUT`}
+                    PLAYERS ON TIMEOUT
                   </span>
                   <span className="font-mono tabular-nums text-sm font-black text-white bg-slate-950/80 border border-orange-400/40 px-2 py-0.5 rounded-md">
                     {formatTimeoutDisplay()}
                   </span>
                 </div>
                 <p className="text-[11px] text-orange-200/80 mt-0.5">
-                  Broadcast overlay is displaying the active timeout notice.
+                  Match is paused for both players — broadcast overlay is displaying the active timeout notice.
                 </p>
               </div>
             </div>
@@ -2023,30 +2015,39 @@ Generated on: ${new Date().toLocaleString()}`;
               {/* PLAYER 1 CARD */}
               <div
                 className={`rounded-2xl p-3.5 sm:p-4 shadow-xl relative transition-all duration-200 border ${
-                  state.activeShooter === 1
-                    ? 'bg-gradient-to-b from-[#1a3363] via-[#0e2042] to-[#071328] border-amber-400 ring-2 ring-amber-400/50 shadow-[0_0_28px_rgba(251,191,36,0.24)]'
+                  (state.timeoutPlayer || 0) > 0
+                    ? 'bg-gradient-to-b from-[#241712] via-[#131826] to-[#08101e] border-orange-400/80 ring-1 ring-orange-400/35'
+                    : state.activeShooter === 1
+                    ? 'bg-gradient-to-b from-[#172c54] via-[#0e1f3d] to-[#081224] border-amber-400 ring-2 ring-amber-400/50 shadow-[0_0_26px_rgba(251,191,36,0.2)]'
                     : state.activeShooter === 2
-                    ? 'bg-gradient-to-b from-[#0b1b36] to-[#071328] border-blue-500/25 opacity-90'
-                    : 'bg-gradient-to-b from-[#0b1b36] to-[#071328] border-blue-500/40'
+                    ? 'bg-slate-900/80 border-slate-800/80 opacity-85'
+                    : 'bg-slate-900/95 border-slate-800'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <div className="flex items-center gap-2">
-                    <span className={`w-2 h-2 rounded-full ${state.activeShooter === 1 ? 'bg-amber-400 animate-ping' : 'bg-blue-400'}`} />
-                    <span className={`text-[10px] uppercase font-black tracking-wider ${state.activeShooter === 1 ? 'text-amber-300' : 'text-blue-400'}`}>
+                    <span
+                      className={`font-display text-xs uppercase font-extrabold tracking-wider ${
+                        (state.timeoutPlayer || 0) > 0
+                          ? 'text-orange-300'
+                          : state.activeShooter === 1
+                          ? 'text-amber-300'
+                          : 'text-slate-400'
+                      }`}
+                    >
                       PLAYER 1
                     </span>
-                    {state.activeShooter === 1 && (
+                    {state.activeShooter === 1 && !(state.timeoutPlayer && state.timeoutPlayer > 0) && (
                       <span
                         key={`on-table-p1-${state.activeShooter}`}
-                        className="on-table-badge-pulse inline-flex items-center gap-1 bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-md"
+                        className="on-table-badge-pulse inline-flex items-center gap-1 bg-amber-400 text-slate-950 font-display text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded shadow-md"
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
                         ON TABLE
                       </span>
                     )}
-                    {(state.timeoutPlayer === 1 || state.timeoutPlayer === 3) && (
-                      <span className="inline-flex items-center gap-1 bg-orange-500 text-slate-950 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md shadow-md">
+                    {(state.timeoutPlayer || 0) > 0 && (
+                      <span className="inline-flex items-center gap-1 bg-orange-500 text-slate-950 font-display text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded shadow-md">
                         <Clock className="w-3 h-3" />
                         ON TIMEOUT · <span className="font-mono tabular-nums">{formatTimeoutDisplay()}</span>
                       </span>
@@ -2055,24 +2056,24 @@ Generated on: ${new Date().toLocaleString()}`;
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setTimeoutState(1)}
-                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
-                        state.timeoutPlayer === 1 || state.timeoutPlayer === 3
+                      onClick={() => setTimeoutState(3)}
+                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-bold transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
+                        (state.timeoutPlayer || 0) > 0
                           ? 'bg-orange-500/25 hover:bg-orange-500/35 text-orange-200 border-orange-400/70'
-                          : 'bg-slate-900/80 hover:bg-orange-500/20 text-slate-300 hover:text-orange-300 border-slate-700 hover:border-orange-400/50'
+                          : 'bg-slate-800/90 hover:bg-orange-500/15 text-slate-300 hover:text-orange-200 border-slate-700 hover:border-orange-400/50'
                       }`}
-                      title={state.timeoutPlayer === 1 ? 'End Player 1 Timeout' : 'Put Player 1 on Timeout'}
+                      title={(state.timeoutPlayer || 0) > 0 ? 'End Timeout for Both Players' : 'Take Timeout (Applies to Both Players)'}
                     >
                       <Clock className="w-3 h-3 sm:w-2.5 sm:h-2.5 text-orange-400" />
-                      {state.timeoutPlayer === 1 ? 'End Timeout' : 'Timeout'}
+                      {(state.timeoutPlayer || 0) > 0 ? 'End Timeout' : 'Timeout'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveShooter(1)}
-                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
+                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-bold transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
                         state.activeShooter === 1
-                          ? 'bg-amber-400/20 hover:bg-red-500/25 text-amber-200 hover:text-red-200 border-amber-400/60 hover:border-red-400/60'
-                          : 'bg-slate-900/80 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 border-slate-700 hover:border-amber-400/50'
+                          ? 'bg-amber-400/20 hover:bg-red-500/20 text-amber-200 hover:text-red-200 border-amber-400/60 hover:border-red-400/60'
+                          : 'bg-slate-800/90 hover:bg-amber-500/15 text-slate-300 hover:text-amber-200 border-slate-700 hover:border-amber-400/50'
                       }`}
                       title={state.activeShooter === 1 ? 'Click to remove ON TABLE indicator (Hotkey 1 or 0)' : 'Mark Player 1 as active shooter ON TABLE (Hotkey 1)'}
                     >
@@ -2088,9 +2089,9 @@ Generated on: ${new Date().toLocaleString()}`;
                     </button>
                     <button
                       onClick={() => setTargetPlayerForFlag(1)}
-                      className="min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] text-amber-300 hover:text-white bg-blue-900/60 hover:bg-blue-800 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md border border-blue-400/30 font-bold transition flex items-center gap-1 whitespace-nowrap"
+                      className="min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] text-slate-200 hover:text-white bg-slate-800/90 hover:bg-slate-700 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md border border-slate-700 font-semibold transition flex items-center gap-1 whitespace-nowrap"
                     >
-                      Change Flag <Globe className="w-3 h-3 sm:w-2.5 sm:h-2.5" />
+                      Change Flag <Globe className="w-3 h-3 sm:w-2.5 sm:h-2.5 text-slate-400" />
                     </button>
                   </div>
                 </div>
@@ -2099,17 +2100,17 @@ Generated on: ${new Date().toLocaleString()}`;
                   <button
                     type="button"
                     onClick={() => setTargetPlayerForFlag(1)}
-                    className="p-0.5 rounded-md hover:ring-2 hover:ring-amber-400 transition shrink-0"
+                    className="p-0.5 rounded-md hover:ring-2 hover:ring-slate-400 transition shrink-0"
                     title="Click to change flag"
                   >
                     <FlagBadge codeOrFlag={state.flag1} size="md" alt="P1 Flag" />
                   </button>
                   <input
                     ref={name1InputRef}
-                    className={`flex-1 min-w-0 bg-slate-950/80 border border-slate-700/80 rounded-lg px-3 py-1.5 text-base sm:text-lg text-white outline-none focus:border-amber-400 transition ${
+                    className={`flex-1 min-w-0 bg-slate-950/80 border border-slate-700/80 rounded-lg px-3 py-1.5 font-display text-xl sm:text-2xl tracking-wide text-white outline-none focus:border-amber-400 transition ${
                       state.nameBold1 === false && !/\*\*[^*]+\*\*/.test(state.name1 || '')
-                        ? 'font-medium'
-                        : 'font-black'
+                        ? 'font-semibold'
+                        : 'font-extrabold'
                     }`}
                     value={state.name1}
                     onChange={(e) => {
@@ -2129,9 +2130,9 @@ Generated on: ${new Date().toLocaleString()}`;
                     <button
                       type="button"
                       onClick={() => applyNameBoldMode(1, 'all')}
-                      className={`min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border font-black transition ${
+                      className={`min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border font-bold transition ${
                         state.nameBold1 !== false && !/\*\*[^*]+\*\*/.test(state.name1 || '')
-                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          ? 'bg-slate-200 text-slate-950 border-slate-200'
                           : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:text-white'
                       }`}
                       title="Make entire name bold"
@@ -2143,7 +2144,7 @@ Generated on: ${new Date().toLocaleString()}`;
                       onClick={() => applyNameBoldMode(1, 'normal')}
                       className={`min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border font-medium transition ${
                         state.nameBold1 === false && !/\*\*[^*]+\*\*/.test(state.name1 || '')
-                          ? 'bg-blue-500 text-white border-blue-400'
+                          ? 'bg-slate-200 text-slate-950 border-slate-200 font-bold'
                           : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:text-white'
                       }`}
                       title="Make entire name regular weight"
@@ -2153,7 +2154,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     <button
                       type="button"
                       onClick={() => applyNameBoldMode(1, 'first')}
-                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700 font-semibold transition"
+                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-700 font-semibold transition"
                       title="Bold only the 1st word"
                     >
                       1st Word
@@ -2161,7 +2162,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     <button
                       type="button"
                       onClick={() => applyNameBoldMode(1, 'last')}
-                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700 font-semibold transition"
+                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-700 font-semibold transition"
                       title="Bold only the last word"
                     >
                       Last Word
@@ -2170,7 +2171,7 @@ Generated on: ${new Date().toLocaleString()}`;
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => applyNameBoldMode(1, 'selection')}
-                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-amber-500/20 text-amber-300 border-amber-500/40 font-black transition"
+                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-200 border-slate-700 font-bold transition"
                       title="Highlight any part of the name above and click to toggle bold on just that part (or wrap with **text**)"
                     >
                       B Selected
@@ -2189,7 +2190,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     {/* -1 Button */}
                     <button
                       onClick={() => updateScore(1, -1)}
-                      className="h-14 sm:h-16 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border border-slate-700 px-1.5"
+                      className="h-14 sm:h-16 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border border-slate-700 px-1.5"
                       title="Decrease Score (Hotkey A)"
                     >
                       <div className="flex items-center gap-1 whitespace-nowrap">
@@ -2199,11 +2200,11 @@ Generated on: ${new Date().toLocaleString()}`;
                     </button>
 
                     {/* Score Number Display */}
-                    <div className="px-3.5 sm:px-7 py-1 text-center bg-slate-900/90 rounded-lg border border-slate-700/60 shadow-inner min-w-[68px] sm:min-w-[90px]">
-                      <div className="text-3xl sm:text-5xl font-black tracking-tight text-white font-mono leading-none">
+                    <div className="px-3.5 sm:px-7 py-1.5 text-center bg-slate-900/90 rounded-lg border border-slate-700/60 shadow-inner min-w-[72px] sm:min-w-[94px]">
+                      <div className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-white tabular-nums leading-none">
                         {state.score1}
                       </div>
-                      <div className="text-[9px] uppercase tracking-wider text-amber-400 font-bold mt-1">Frames</div>
+                      <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold mt-1">Frames</div>
                     </div>
 
                     {/* +1 Button */}
@@ -2223,10 +2224,10 @@ Generated on: ${new Date().toLocaleString()}`;
                 {/* Clearance Honors: Green Apple (Break & Run) & Red Apple (One Visit Clearance) */}
                 <div className="bg-slate-950/60 rounded-xl border border-white/5 p-2.5 sm:p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                    <span className="font-bold text-amber-400 flex items-center gap-1.5 text-xs sm:text-sm">
+                    <span className="font-bold text-slate-200 flex items-center gap-1.5 text-xs sm:text-sm">
                       <span className="text-base">🍏</span> Clearance Honors (Apples)
                     </span>
-                    <span className="text-[10px] text-slate-400">🍏 Break & Run · 🍎 One Visit</span>
+                    <span className="text-[10px] text-slate-400">🍏 Break &amp; Run · 🍎 One Visit</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -2236,7 +2237,7 @@ Generated on: ${new Date().toLocaleString()}`;
                         <span className="text-2xl select-none leading-none filter drop-shadow shrink-0">🍏</span>
                         <div className="min-w-0">
                           <span className="text-xs font-black text-emerald-200 block leading-tight">Green Apple</span>
-                          <span className="text-[10px] sm:text-[9px] text-emerald-400/90 font-semibold block leading-tight">Break & Run</span>
+                          <span className="text-[10px] sm:text-[9px] text-emerald-400/90 font-semibold block leading-tight">Break &amp; Run</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -2248,7 +2249,7 @@ Generated on: ${new Date().toLocaleString()}`;
                         >
                           <Minus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
-                        <div className="min-w-8 text-center font-mono font-black text-lg text-white px-2 py-0.5 rounded-lg bg-slate-950 border border-emerald-500/50 shadow-inner">
+                        <div className="min-w-8 text-center font-mono tabular-nums font-black text-lg text-white px-2 py-0.5 rounded-lg bg-slate-950 border border-emerald-500/50 shadow-inner">
                           {state.appleGreen1 || 0}
                         </div>
                         <button
@@ -2282,7 +2283,7 @@ Generated on: ${new Date().toLocaleString()}`;
                         >
                           <Minus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
-                        <div className="min-w-8 text-center font-mono font-black text-lg text-white px-2 py-0.5 rounded-lg bg-slate-950 border border-red-500/50 shadow-inner">
+                        <div className="min-w-8 text-center font-mono tabular-nums font-black text-lg text-white px-2 py-0.5 rounded-lg bg-slate-950 border border-red-500/50 shadow-inner">
                           {state.appleRed1 || 0}
                         </div>
                         <button
@@ -2303,30 +2304,39 @@ Generated on: ${new Date().toLocaleString()}`;
               {/* PLAYER 2 CARD */}
               <div
                 className={`rounded-2xl p-3.5 sm:p-4 shadow-xl relative transition-all duration-200 border ${
-                  state.activeShooter === 2
-                    ? 'bg-gradient-to-b from-[#1a3363] via-[#0e2042] to-[#071328] border-amber-400 ring-2 ring-amber-400/50 shadow-[0_0_28px_rgba(251,191,36,0.24)]'
+                  (state.timeoutPlayer || 0) > 0
+                    ? 'bg-gradient-to-b from-[#241712] via-[#131826] to-[#08101e] border-orange-400/80 ring-1 ring-orange-400/35'
+                    : state.activeShooter === 2
+                    ? 'bg-gradient-to-b from-[#172c54] via-[#0e1f3d] to-[#081224] border-amber-400 ring-2 ring-amber-400/50 shadow-[0_0_26px_rgba(251,191,36,0.2)]'
                     : state.activeShooter === 1
-                    ? 'bg-gradient-to-b from-[#0b1b36] to-[#071328] border-blue-500/25 opacity-90'
-                    : 'bg-gradient-to-b from-[#0b1b36] to-[#071328] border-blue-500/40'
+                    ? 'bg-slate-900/80 border-slate-800/80 opacity-85'
+                    : 'bg-slate-900/95 border-slate-800'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                   <div className="flex items-center gap-2">
-                    <span className={`w-2 h-2 rounded-full ${state.activeShooter === 2 ? 'bg-amber-400 animate-ping' : 'bg-blue-400'}`} />
-                    <span className={`text-[10px] uppercase font-black tracking-wider ${state.activeShooter === 2 ? 'text-amber-300' : 'text-blue-400'}`}>
+                    <span
+                      className={`font-display text-xs uppercase font-extrabold tracking-wider ${
+                        (state.timeoutPlayer || 0) > 0
+                          ? 'text-orange-300'
+                          : state.activeShooter === 2
+                          ? 'text-amber-300'
+                          : 'text-slate-400'
+                      }`}
+                    >
                       PLAYER 2
                     </span>
-                    {state.activeShooter === 2 && (
+                    {state.activeShooter === 2 && !(state.timeoutPlayer && state.timeoutPlayer > 0) && (
                       <span
                         key={`on-table-p2-${state.activeShooter}`}
-                        className="on-table-badge-pulse inline-flex items-center gap-1 bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-md"
+                        className="on-table-badge-pulse inline-flex items-center gap-1 bg-amber-400 text-slate-950 font-display text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded shadow-md"
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
                         ON TABLE
                       </span>
                     )}
-                    {(state.timeoutPlayer === 2 || state.timeoutPlayer === 3) && (
-                      <span className="inline-flex items-center gap-1 bg-orange-500 text-slate-950 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md shadow-md">
+                    {(state.timeoutPlayer || 0) > 0 && (
+                      <span className="inline-flex items-center gap-1 bg-orange-500 text-slate-950 font-display text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded shadow-md">
                         <Clock className="w-3 h-3" />
                         ON TIMEOUT · <span className="font-mono tabular-nums">{formatTimeoutDisplay()}</span>
                       </span>
@@ -2335,24 +2345,24 @@ Generated on: ${new Date().toLocaleString()}`;
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setTimeoutState(2)}
-                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
-                        state.timeoutPlayer === 2 || state.timeoutPlayer === 3
+                      onClick={() => setTimeoutState(3)}
+                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-bold transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
+                        (state.timeoutPlayer || 0) > 0
                           ? 'bg-orange-500/25 hover:bg-orange-500/35 text-orange-200 border-orange-400/70'
-                          : 'bg-slate-900/80 hover:bg-orange-500/20 text-slate-300 hover:text-orange-300 border-slate-700 hover:border-orange-400/50'
+                          : 'bg-slate-800/90 hover:bg-orange-500/15 text-slate-300 hover:text-orange-200 border-slate-700 hover:border-orange-400/50'
                       }`}
-                      title={state.timeoutPlayer === 2 ? 'End Player 2 Timeout' : 'Put Player 2 on Timeout'}
+                      title={(state.timeoutPlayer || 0) > 0 ? 'End Timeout for Both Players' : 'Take Timeout (Applies to Both Players)'}
                     >
                       <Clock className="w-3 h-3 sm:w-2.5 sm:h-2.5 text-orange-400" />
-                      {state.timeoutPlayer === 2 ? 'End Timeout' : 'Timeout'}
+                      {(state.timeoutPlayer || 0) > 0 ? 'End Timeout' : 'Timeout'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveShooter(2)}
-                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-black transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
+                      className={`min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] px-2.5 py-1 sm:py-0.5 rounded-md font-bold transition flex items-center gap-1 active:scale-95 border whitespace-nowrap ${
                         state.activeShooter === 2
-                          ? 'bg-amber-400/20 hover:bg-red-500/25 text-amber-200 hover:text-red-200 border-amber-400/60 hover:border-red-400/60'
-                          : 'bg-slate-900/80 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 border-slate-700 hover:border-amber-400/50'
+                          ? 'bg-amber-400/20 hover:bg-red-500/20 text-amber-200 hover:text-red-200 border-amber-400/60 hover:border-red-400/60'
+                          : 'bg-slate-800/90 hover:bg-amber-500/15 text-slate-300 hover:text-amber-200 border-slate-700 hover:border-amber-400/50'
                       }`}
                       title={state.activeShooter === 2 ? 'Click to remove ON TABLE indicator (Hotkey 2 or 0)' : 'Mark Player 2 as active shooter ON TABLE (Hotkey 2)'}
                     >
@@ -2368,9 +2378,9 @@ Generated on: ${new Date().toLocaleString()}`;
                     </button>
                     <button
                       onClick={() => setTargetPlayerForFlag(2)}
-                      className="min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] text-amber-300 hover:text-white bg-blue-900/60 hover:bg-blue-800 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md border border-blue-400/30 font-bold transition flex items-center gap-1 whitespace-nowrap"
+                      className="min-h-[34px] sm:min-h-0 text-[11px] sm:text-[10px] text-slate-200 hover:text-white bg-slate-800/90 hover:bg-slate-700 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md border border-slate-700 font-semibold transition flex items-center gap-1 whitespace-nowrap"
                     >
-                      Change Flag <Globe className="w-3 h-3 sm:w-2.5 sm:h-2.5" />
+                      Change Flag <Globe className="w-3 h-3 sm:w-2.5 sm:h-2.5 text-slate-400" />
                     </button>
                   </div>
                 </div>
@@ -2379,17 +2389,17 @@ Generated on: ${new Date().toLocaleString()}`;
                   <button
                     type="button"
                     onClick={() => setTargetPlayerForFlag(2)}
-                    className="p-0.5 rounded-md hover:ring-2 hover:ring-amber-400 transition shrink-0"
+                    className="p-0.5 rounded-md hover:ring-2 hover:ring-slate-400 transition shrink-0"
                     title="Click to change flag"
                   >
                     <FlagBadge codeOrFlag={state.flag2} size="md" alt="P2 Flag" />
                   </button>
                   <input
                     ref={name2InputRef}
-                    className={`flex-1 min-w-0 bg-slate-950/80 border border-slate-700/80 rounded-lg px-3 py-1.5 text-base sm:text-lg text-white outline-none focus:border-amber-400 transition ${
+                    className={`flex-1 min-w-0 bg-slate-950/80 border border-slate-700/80 rounded-lg px-3 py-1.5 font-display text-xl sm:text-2xl tracking-wide text-white outline-none focus:border-amber-400 transition ${
                       state.nameBold2 === false && !/\*\*[^*]+\*\*/.test(state.name2 || '')
-                        ? 'font-medium'
-                        : 'font-black'
+                        ? 'font-semibold'
+                        : 'font-extrabold'
                     }`}
                     value={state.name2}
                     onChange={(e) => {
@@ -2409,9 +2419,9 @@ Generated on: ${new Date().toLocaleString()}`;
                     <button
                       type="button"
                       onClick={() => applyNameBoldMode(2, 'all')}
-                      className={`min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border font-black transition ${
+                      className={`min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border font-bold transition ${
                         state.nameBold2 !== false && !/\*\*[^*]+\*\*/.test(state.name2 || '')
-                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          ? 'bg-slate-200 text-slate-950 border-slate-200'
                           : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:text-white'
                       }`}
                       title="Make entire name bold"
@@ -2423,7 +2433,7 @@ Generated on: ${new Date().toLocaleString()}`;
                       onClick={() => applyNameBoldMode(2, 'normal')}
                       className={`min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border font-medium transition ${
                         state.nameBold2 === false && !/\*\*[^*]+\*\*/.test(state.name2 || '')
-                          ? 'bg-blue-500 text-white border-blue-400'
+                          ? 'bg-slate-200 text-slate-950 border-slate-200 font-bold'
                           : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:text-white'
                       }`}
                       title="Make entire name regular weight"
@@ -2433,7 +2443,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     <button
                       type="button"
                       onClick={() => applyNameBoldMode(2, 'first')}
-                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700 font-semibold transition"
+                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-700 font-semibold transition"
                       title="Bold only the 1st word"
                     >
                       1st Word
@@ -2441,7 +2451,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     <button
                       type="button"
                       onClick={() => applyNameBoldMode(2, 'last')}
-                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border-slate-700 font-semibold transition"
+                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-700 font-semibold transition"
                       title="Bold only the last word"
                     >
                       Last Word
@@ -2450,7 +2460,7 @@ Generated on: ${new Date().toLocaleString()}`;
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => applyNameBoldMode(2, 'selection')}
-                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-amber-500/20 text-amber-300 border-amber-500/40 font-black transition"
+                      className="min-h-[30px] sm:min-h-0 text-[11px] sm:text-[10px] px-2 sm:px-1.5 py-1 sm:py-0.5 rounded border bg-slate-900/80 hover:bg-slate-800 text-slate-200 border-slate-700 font-bold transition"
                       title="Highlight any part of the name above and click to toggle bold on just that part (or wrap with **text**)"
                     >
                       B Selected
@@ -2469,7 +2479,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     {/* -1 Button */}
                     <button
                       onClick={() => updateScore(2, -1)}
-                      className="h-14 sm:h-16 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border border-slate-700 px-1.5"
+                      className="h-14 sm:h-16 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 border border-slate-700 px-1.5"
                       title="Decrease Score (Hotkey L)"
                     >
                       <div className="flex items-center gap-1 whitespace-nowrap">
@@ -2479,11 +2489,11 @@ Generated on: ${new Date().toLocaleString()}`;
                     </button>
 
                     {/* Score Number Display */}
-                    <div className="px-3.5 sm:px-7 py-1 text-center bg-slate-900/90 rounded-lg border border-slate-700/60 shadow-inner min-w-[68px] sm:min-w-[90px]">
-                      <div className="text-3xl sm:text-5xl font-black tracking-tight text-white font-mono leading-none">
+                    <div className="px-3.5 sm:px-7 py-1.5 text-center bg-slate-900/90 rounded-lg border border-slate-700/60 shadow-inner min-w-[72px] sm:min-w-[94px]">
+                      <div className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-white tabular-nums leading-none">
                         {state.score2}
                       </div>
-                      <div className="text-[9px] uppercase tracking-wider text-amber-400 font-bold mt-1">Frames</div>
+                      <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold mt-1">Frames</div>
                     </div>
 
                     {/* +1 Button */}
@@ -2503,10 +2513,10 @@ Generated on: ${new Date().toLocaleString()}`;
                 {/* Clearance Honors: Green Apple (Break & Run) & Red Apple (One Visit Clearance) */}
                 <div className="bg-slate-950/60 rounded-xl border border-white/5 p-2.5 sm:p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                    <span className="font-bold text-amber-400 flex items-center gap-1.5 text-xs sm:text-sm">
+                    <span className="font-bold text-slate-200 flex items-center gap-1.5 text-xs sm:text-sm">
                       <span className="text-base">🍏</span> Clearance Honors (Apples)
                     </span>
-                    <span className="text-[10px] text-slate-400">🍏 Break & Run · 🍎 One Visit</span>
+                    <span className="text-[10px] text-slate-400">🍏 Break &amp; Run · 🍎 One Visit</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -2516,7 +2526,7 @@ Generated on: ${new Date().toLocaleString()}`;
                         <span className="text-2xl select-none leading-none filter drop-shadow shrink-0">🍏</span>
                         <div className="min-w-0">
                           <span className="text-xs font-black text-emerald-200 block leading-tight">Green Apple</span>
-                          <span className="text-[10px] sm:text-[9px] text-emerald-400/90 font-semibold block leading-tight">Break & Run</span>
+                          <span className="text-[10px] sm:text-[9px] text-emerald-400/90 font-semibold block leading-tight">Break &amp; Run</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -2528,7 +2538,7 @@ Generated on: ${new Date().toLocaleString()}`;
                         >
                           <Minus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
-                        <div className="min-w-8 text-center font-mono font-black text-lg text-white px-2 py-0.5 rounded-lg bg-slate-950 border border-emerald-500/50 shadow-inner">
+                        <div className="min-w-8 text-center font-mono tabular-nums font-black text-lg text-white px-2 py-0.5 rounded-lg bg-slate-950 border border-emerald-500/50 shadow-inner">
                           {state.appleGreen2 || 0}
                         </div>
                         <button
@@ -2562,7 +2572,7 @@ Generated on: ${new Date().toLocaleString()}`;
                         >
                           <Minus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
-                        <div className="min-w-8 text-center font-mono font-black text-lg text-white px-2 py-0.5 rounded-lg bg-slate-950 border border-red-500/50 shadow-inner">
+                        <div className="min-w-8 text-center font-mono tabular-nums font-black text-lg text-white px-2 py-0.5 rounded-lg bg-slate-950 border border-red-500/50 shadow-inner">
                           {state.appleRed2 || 0}
                         </div>
                         <button
@@ -2626,46 +2636,22 @@ Generated on: ${new Date().toLocaleString()}`;
                 </button>
               </div>
 
-              {/* Timeout Segmented Control with Duration Preset */}
+              {/* Timeout Segmented Control with Duration Preset (Applies to Both Players) */}
               <div className="inline-flex flex-wrap items-center bg-slate-900 border border-slate-700/80 rounded-lg p-0.5 gap-0.5 shadow-sm max-w-full">
                 <span className="text-[10px] font-black uppercase tracking-wider text-orange-300 px-2 flex items-center gap-1 whitespace-nowrap">
                   <Clock className="w-3 h-3 text-orange-400" /> Timeout:
                 </span>
                 <button
                   type="button"
-                  onClick={() => setTimeoutState(1)}
-                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-black transition whitespace-nowrap ${
-                    state.timeoutPlayer === 1
-                      ? 'bg-orange-400 text-slate-950 shadow'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }`}
-                  title="Put Player 1 on timeout"
-                >
-                  P1
-                </button>
-                <button
-                  type="button"
                   onClick={() => setTimeoutState(3)}
-                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-black transition flex items-center gap-1 whitespace-nowrap ${
-                    state.timeoutPlayer === 3
+                  className={`min-h-[36px] sm:min-h-0 px-3 py-1 rounded-md text-xs font-black transition flex items-center gap-1 whitespace-nowrap ${
+                    (state.timeoutPlayer || 0) > 0
                       ? 'bg-orange-400 text-slate-950 shadow'
                       : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`}
-                  title="Mark both players on timeout (Hotkey T)"
+                  title="Put both players on timeout (Hotkey T)"
                 >
-                  Both <kbd className="hidden sm:inline text-[9px] opacity-70 font-mono">T</kbd>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTimeoutState(2)}
-                  className={`min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-md text-xs font-black transition whitespace-nowrap ${
-                    state.timeoutPlayer === 2
-                      ? 'bg-orange-400 text-slate-950 shadow'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }`}
-                  title="Put Player 2 on timeout"
-                >
-                  P2
+                  On <kbd className="hidden sm:inline text-[9px] opacity-70 font-mono">T</kbd>
                 </button>
                 <button
                   type="button"
@@ -2675,7 +2661,7 @@ Generated on: ${new Date().toLocaleString()}`;
                       ? 'bg-slate-700 text-white shadow'
                       : 'text-slate-400 hover:bg-slate-800 hover:text-orange-200'
                   }`}
-                  title="End timeout"
+                  title="End timeout and resume match"
                 >
                   Off
                 </button>
@@ -2699,39 +2685,38 @@ Generated on: ${new Date().toLocaleString()}`;
                 className={`min-h-[38px] sm:min-h-0 px-3.5 py-1.5 rounded-lg font-bold text-xs flex items-center gap-1.5 border transition active:scale-95 shadow-sm ${
                   isMatchConcluded
                     ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 border-amber-300 font-black shadow-amber-500/30 animate-pulse'
-                    : 'bg-blue-900/50 hover:bg-blue-800/80 text-amber-300 border-blue-500/40'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
                 }`}
                 title="View Post-Match Summary Report & Performance Statistics"
               >
-                <BarChart2 className="w-3.5 h-3.5 text-amber-400" /> Post-Match Report {isMatchConcluded && '🏆'}
+                <BarChart2 className="w-3.5 h-3.5" /> Post-Match Report {isMatchConcluded && '🏆'}
               </button>
               <button
                 onClick={swapPlayers}
                 className="min-h-[38px] sm:min-h-0 px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs flex items-center gap-1.5 border border-slate-700 transition active:scale-95"
               >
-                <ArrowLeftRight className="w-3.5 h-3.5 text-amber-400" /> Swap Players & Flags <kbd className="hidden sm:inline text-[9px] text-slate-400 bg-slate-900 px-1 py-0.2 rounded font-mono">S</kbd>
+                <ArrowLeftRight className="w-3.5 h-3.5 text-slate-400" /> Swap Players &amp; Flags <kbd className="hidden sm:inline text-[9px] text-slate-400 bg-slate-900 px-1 py-0.2 rounded font-mono">S</kbd>
               </button>
               <button
                 onClick={resetScores}
                 className="min-h-[38px] sm:min-h-0 px-3.5 py-1.5 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-800/80 text-red-300 font-bold text-xs flex items-center gap-1.5 transition active:scale-95"
               >
-                <RefreshCw className="w-3.5 h-3.5" /> Reset Scores & Break/Run <kbd className="hidden sm:inline text-[9px] text-red-300 bg-red-950 px-1 py-0.2 rounded font-mono">R</kbd>
+                <RefreshCw className="w-3.5 h-3.5" /> Reset Scores &amp; Break/Run <kbd className="hidden sm:inline text-[9px] text-red-300 bg-red-950 px-1 py-0.2 rounded font-mono">R</kbd>
               </button>
             </div>
 
             {/* Match Information Form (Centralized Bottom Panel with Larger Font) */}
-            <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3.5">
+            <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3.5">
               <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-b border-slate-800 pb-2.5 text-center sm:text-left">
                 <div>
-                  <h3 className="text-sm uppercase tracking-wider text-amber-400 font-black">Match Details & Broadcast Settings</h3>
+                  <h3 className="font-display text-base sm:text-lg uppercase tracking-wider text-white font-extrabold">
+                    Match Details &amp; Broadcast Settings
+                  </h3>
                   <p className="text-xs text-slate-400 mt-0.5">Real-time persistent sync to OBS broadcast overlay</p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/70 text-emerald-300 border border-emerald-700/50 text-xs font-bold">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    Autosaved
-                  </span>
-                </div>
+                <span className="text-xs font-semibold text-emerald-400/90">
+                  Autosaved
+                </span>
               </div>
 
               {/* Centralized Form Fields with Enhanced Font Size & Mobile Ergonomics */}
@@ -2786,7 +2771,7 @@ Generated on: ${new Date().toLocaleString()}`;
                       title={state.showPot === false ? 'Show Prize Pot on overlay' : 'Remove Prize Pot altogether for tournaments'}
                       className={`px-2.5 py-1 sm:px-2 sm:py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         state.showPot === false
-                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
+                          ? 'bg-slate-200 text-slate-950 border-slate-200 hover:bg-white'
                           : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-red-950/60 hover:text-red-300 hover:border-red-700/50'
                       }`}
                     >
@@ -2818,7 +2803,7 @@ Generated on: ${new Date().toLocaleString()}`;
                     type="number"
                     min="1"
                     max="99"
-                    className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white font-mono font-bold text-base sm:text-sm outline-none focus:border-amber-400 transition"
+                    className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white font-mono tabular-nums font-bold text-base sm:text-sm outline-none focus:border-amber-400 transition"
                     value={state.raceTo}
                     onChange={(e) => {
                       const prev = latestStateRef.current;
