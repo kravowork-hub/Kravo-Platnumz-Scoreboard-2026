@@ -699,6 +699,8 @@ export class RealtimeSyncEngine {
       brand: trimStr(state.brand || '', 80),
       room: trimStr(state.room || cleanChannel, 80),
       overlayPosition: state.overlayPosition === 'top' ? 'top' : 'bottom',
+      overlayTheme: (state.overlayTheme === 'carbon' || state.overlayTheme === 'emerald' || state.overlayTheme === 'crimson') ? state.overlayTheme : 'royal',
+      winnerBannerStyle: (state.winnerBannerStyle === 'compact' || state.winnerBannerStyle === 'off') ? state.winnerBannerStyle : 'popup',
       activeShooter: clampInt(state.activeShooter, 0, 2, 0),
       timeoutPlayer: clampInt(state.timeoutPlayer, 0, 3, 0),
       timeoutStartedAt: clampInt(state.timeoutStartedAt, 0, Number.MAX_SAFE_INTEGER, 0),

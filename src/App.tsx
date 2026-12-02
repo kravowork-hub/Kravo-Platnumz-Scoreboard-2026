@@ -83,6 +83,8 @@ export interface ScoreState {
   brand: string;
   room: string;
   overlayPosition?: 'bottom' | 'top';
+  overlayTheme?: 'royal' | 'carbon' | 'emerald' | 'crimson';
+  winnerBannerStyle?: 'popup' | 'compact' | 'off';
   activeShooter?: 0 | 1 | 2;
   timeoutPlayer?: 0 | 1 | 2 | 3;
   timeoutStartedAt?: number;
@@ -150,6 +152,8 @@ export default function App() {
             brand: 'KRAVO PLATNUMZ OFFICIAL',
             room: 'platnumz-live-match',
             overlayPosition: 'bottom',
+            overlayTheme: 'royal',
+            winnerBannerStyle: 'popup',
             activeShooter: 0,
             timeoutPlayer: 0,
             timeoutStartedAt: 0,
@@ -188,6 +192,8 @@ export default function App() {
       brand: 'KRAVO PLATNUMZ OFFICIAL',
       room: 'platnumz-live-match',
       overlayPosition: 'bottom',
+      overlayTheme: 'royal',
+      winnerBannerStyle: 'popup',
       activeShooter: 0,
       timeoutPlayer: 0,
       timeoutStartedAt: 0,
@@ -1100,6 +1106,8 @@ export default function App() {
       brand: 'KRAVO PLATNUMZ OFFICIAL',
       room: prev.room || 'platnumz-live-match',
       overlayPosition: 'bottom',
+      overlayTheme: 'royal',
+      winnerBannerStyle: 'popup',
       activeShooter: 0,
       timeoutPlayer: 0,
       timeoutStartedAt: 0,
@@ -2848,6 +2856,97 @@ Generated on: ${new Date().toLocaleString()}`;
                 </div>
               </div>
 
+              {/* Overlay Theme Presets & Winner Banner Display */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 pt-1">
+                <div>
+                  <label className="text-xs uppercase font-bold text-slate-300 block mb-1.5">
+                    Overlay Theme Preset
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'royal', label: 'Royal Blue', swatch: '#0e47a1' },
+                        { id: 'carbon', label: 'Carbon', swatch: '#1e293b' },
+                        { id: 'emerald', label: 'Emerald', swatch: '#047857' },
+                        { id: 'crimson', label: 'Crimson', swatch: '#b91c1c' }
+                      ] as const
+                    ).map((preset) => {
+                      const activeTheme = state.overlayTheme || 'royal';
+                      const isActive = activeTheme === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            const prev = latestStateRef.current;
+                            const updated: ScoreState = {
+                              ...prev,
+                              overlayTheme: preset.id,
+                              updatedAt: getNextTs(prev.updatedAt)
+                            };
+                            syncState(updated, true);
+                            showToast(`Overlay theme: ${preset.label}`);
+                          }}
+                          className={`min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition cursor-pointer ${
+                            isActive
+                              ? 'bg-slate-800 text-white border-amber-400 shadow-sm ring-1 ring-amber-400/40'
+                              : 'bg-slate-950 text-slate-300 border-slate-700/80 hover:bg-slate-900 hover:text-white'
+                          }`}
+                        >
+                          <span
+                            className="w-3 h-3 rounded-sm border border-white/25 shrink-0"
+                            style={{ backgroundColor: preset.swatch }}
+                            aria-hidden="true"
+                          />
+                          <span>{preset.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs uppercase font-bold text-slate-300 block mb-1.5">
+                    OBS Winner Banner
+                  </label>
+                  <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-700/80 rounded-lg p-1">
+                    {(
+                      [
+                        { id: 'popup', label: 'Full Popup' },
+                        { id: 'compact', label: 'Compact Strip' },
+                        { id: 'off', label: 'Hidden' }
+                      ] as const
+                    ).map((opt) => {
+                      const activeStyle = state.winnerBannerStyle || 'popup';
+                      const isActive = activeStyle === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            const prev = latestStateRef.current;
+                            const updated: ScoreState = {
+                              ...prev,
+                              winnerBannerStyle: opt.id,
+                              updatedAt: getNextTs(prev.updatedAt)
+                            };
+                            syncState(updated, true);
+                            showToast(`Winner banner: ${opt.label}`);
+                          }}
+                          className={`min-h-[38px] sm:min-h-0 px-2 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                            isActive
+                              ? 'bg-amber-400 text-slate-950 font-black shadow'
+                              : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
               {/* Sync Mode & Reset Footer */}
               <div className="pt-2.5 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between text-center gap-2.5">
                 <span className="text-xs text-slate-400">
@@ -3120,8 +3219,8 @@ Generated on: ${new Date().toLocaleString()}`;
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         {[
                           { name: 'Royal Blue', color: '#0066f6' },
+                          { name: 'Carbon Dark', color: '#334155' },
                           { name: 'Emerald Baize', color: '#10b981' },
-                          { name: 'Gold Trophy', color: '#f59e0b' },
                           { name: 'Crimson Clash', color: '#ef4444' }
                         ].map((th) => (
                           <button
@@ -3152,15 +3251,23 @@ Generated on: ${new Date().toLocaleString()}`;
                       onClick={() => {
                         if (!userProfile) return;
                         const prev = latestStateRef.current;
-                        const updated = {
+                        const themeMap: Record<string, 'royal' | 'carbon' | 'emerald' | 'crimson'> = {
+                          '#0066f6': 'royal',
+                          '#334155': 'carbon',
+                          '#10b981': 'emerald',
+                          '#ef4444': 'crimson'
+                        };
+                        const mappedTheme = userProfile.themeColor ? themeMap[userProfile.themeColor] : undefined;
+                        const updated: ScoreState = {
                           ...prev,
                           brand: userProfile.brandName || prev.brand,
                           venue: userProfile.defaultVenue || prev.venue,
                           room: userProfile.channelSlug || prev.room,
+                          overlayTheme: mappedTheme || prev.overlayTheme || 'royal',
                           updatedAt: getNextTs(prev.updatedAt)
                         };
                         syncState(updated, true);
-                        showToast('Applied your branding & channel to current match!');
+                        showToast('Applied your branding, theme & channel to current match!');
                       }}
                       className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:brightness-110 text-white font-black text-xs shadow-md transition flex items-center gap-2 active:scale-95"
                     >

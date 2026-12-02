@@ -55,6 +55,8 @@
         "brand": { "type": "string", "maxLength": 80 },
         "room": { "type": "string", "maxLength": 80 },
         "overlayPosition": { "type": "string", "maxLength": 20 },
+        "overlayTheme": { "type": "string", "maxLength": 20, "enum": ["royal", "carbon", "emerald", "crimson"] },
+        "winnerBannerStyle": { "type": "string", "maxLength": 20, "enum": ["popup", "compact", "off"] },
         "activeShooter": { "type": "number", "description": "Active shooter indicator (0 = off, 1 = Player 1, 2 = Player 2)" },
         "timeoutPlayer": { "type": "number", "description": "Active timeout indicator (0 = none, 1 = Player 1, 2 = Player 2, 3 = Both players)" },
         "timeoutStartedAt": { "type": "number", "description": "Epoch timestamp in ms when timeout started (0 = inactive)" },

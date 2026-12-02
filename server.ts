@@ -158,6 +158,8 @@ async function startServer() {
       brand: 'KRAVO PLATNUMZ OFFICIAL',
       room: 'platnumz-live-match',
       overlayPosition: 'bottom',
+      overlayTheme: 'royal',
+      winnerBannerStyle: 'popup',
       activeShooter: 0,
       timeoutPlayer: 0,
       timeoutStartedAt: 0,

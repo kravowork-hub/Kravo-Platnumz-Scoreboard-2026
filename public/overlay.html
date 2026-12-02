@@ -22,9 +22,54 @@
       --blue-end: #003699;
       --scoreboard-blue: linear-gradient(180deg, #0e3882 0%, #082459 50%, #041639 100%);
       --ticker-blue: linear-gradient(180deg, #07204e 0%, #03112c 100%);
+      --wrapper-bg: linear-gradient(180deg, #0e3882 0%, #082459 50%, #041639 100%);
+      --bar-bg: linear-gradient(180deg, #10449e 0%, #0b2f70 50%, #061e4b 100%);
+      --ticker-bg: linear-gradient(180deg, #07204e 0%, #03112c 100%);
+      --capsule-bg: linear-gradient(180deg, #0066f6 0%, #004ecc 100%);
+      --capsule-shadow: rgba(0, 78, 204, 0.5);
+      --wrapper-ring: rgba(56, 189, 248, 0.42);
+      --wrapper-glow: rgba(0, 102, 246, 0.35);
+      --divider-border: rgba(56, 189, 248, 0.28);
+      --winner-bg: radial-gradient(ellipse at center, rgba(3,24,66,0.98) 0%, rgba(2,12,35,0.99) 100%);
       --font-family: "Plus Jakarta Sans", "Segoe UI", Arial, Helvetica, sans-serif;
       --font-display: "Archivo", "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif;
       --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    body.theme-carbon {
+      --wrapper-bg: linear-gradient(180deg, #1e293b 0%, #0f172a 50%, #070b12 100%);
+      --bar-bg: linear-gradient(180deg, #273244 0%, #161d29 52%, #0b0f17 100%);
+      --ticker-bg: linear-gradient(180deg, #0f172a 0%, #04070d 100%);
+      --capsule-bg: linear-gradient(180deg, #3b4963 0%, #1f293b 100%);
+      --capsule-shadow: rgba(15, 23, 42, 0.65);
+      --wrapper-ring: rgba(203, 213, 225, 0.38);
+      --wrapper-glow: rgba(15, 23, 42, 0.6);
+      --divider-border: rgba(148, 163, 184, 0.26);
+      --winner-bg: radial-gradient(ellipse at center, rgba(24,33,47,0.98) 0%, rgba(7,11,18,0.99) 100%);
+    }
+
+    body.theme-emerald {
+      --wrapper-bg: linear-gradient(180deg, #065f46 0%, #043e2f 50%, #02231b 100%);
+      --bar-bg: linear-gradient(180deg, #0b6e4f 0%, #064e3b 52%, #032e23 100%);
+      --ticker-bg: linear-gradient(180deg, #043427 0%, #011a14 100%);
+      --capsule-bg: linear-gradient(180deg, #10b981 0%, #047857 100%);
+      --capsule-shadow: rgba(4, 120, 87, 0.55);
+      --wrapper-ring: rgba(52, 211, 153, 0.42);
+      --wrapper-glow: rgba(16, 185, 129, 0.32);
+      --divider-border: rgba(52, 211, 153, 0.28);
+      --winner-bg: radial-gradient(ellipse at center, rgba(6,62,47,0.98) 0%, rgba(2,28,21,0.99) 100%);
+    }
+
+    body.theme-crimson {
+      --wrapper-bg: linear-gradient(180deg, #911724 0%, #630d17 50%, #38050c 100%);
+      --bar-bg: linear-gradient(180deg, #a61b29 0%, #7a121e 52%, #4a0811 100%);
+      --ticker-bg: linear-gradient(180deg, #520912 0%, #260308 100%);
+      --capsule-bg: linear-gradient(180deg, #e11d48 0%, #9f1239 100%);
+      --capsule-shadow: rgba(159, 18, 57, 0.55);
+      --wrapper-ring: rgba(251, 113, 133, 0.44);
+      --wrapper-glow: rgba(225, 29, 72, 0.32);
+      --divider-border: rgba(251, 113, 133, 0.28);
+      --winner-bg: radial-gradient(ellipse at center, rgba(78,10,19,0.98) 0%, rgba(30,4,8,0.99) 100%);
     }
 
     * { box-sizing: border-box; }
@@ -49,7 +94,7 @@
       background: transparent;
     }
 
-    /* WIDE HORIZONTAL BROADCAST OVERLAY WRAPPER (ROYAL BLUE THEME) */
+    /* WIDE HORIZONTAL BROADCAST OVERLAY WRAPPER */
     #overlay-wrapper {
       position: absolute;
       left: 50%;
@@ -60,8 +105,8 @@
       margin: 0 auto;
       border-radius: 8px;
       overflow: visible;
-      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.9), 0 0 0 1.5px rgba(56, 189, 248, 0.4), 0 0 28px rgba(0, 102, 246, 0.35);
-      background: var(--scoreboard-blue);
+      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.9), 0 0 0 1.5px var(--wrapper-ring), 0 0 28px var(--wrapper-glow);
+      background: var(--wrapper-bg);
       backdrop-filter: blur(14px);
       transition: all 0.3s ease;
     }
@@ -72,7 +117,7 @@
     }
 
     /* ==========================================================
-       1. MAIN TOP SCOREBOARD (Compact Height, Generous Width, Blue Broadcast Theme)
+       1. MAIN TOP SCOREBOARD (Compact Height, Generous Width)
        ========================================================== */
     .score-bar {
       position: relative;
@@ -80,7 +125,7 @@
       min-height: 56px;
       height: 60px;
       border-radius: 8px 8px 0 0;
-      background: linear-gradient(180deg, #10449e 0%, #0b2f70 50%, #061e4b 100%);
+      background: var(--bar-bg);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -329,7 +374,9 @@
       .at-table-badge,
       .at-table-dot,
       .timeout-badge,
-      .match-timeout-banner {
+      .match-timeout-banner,
+      #winner-banner,
+      #compact-winner-strip {
         animation: none !important;
         transform: none !important;
       }
@@ -689,9 +736,9 @@
       padding: 0 22px;
       height: 42px;
       border-radius: 5px;
-      background: linear-gradient(180deg, var(--blue-start) 0%, var(--blue-mid) 100%);
+      background: var(--capsule-bg);
       border: 1px solid rgba(255, 255, 255, 0.32);
-      box-shadow: 0 2px 8px rgba(0, 78, 204, 0.5);
+      box-shadow: 0 2px 8px var(--capsule-shadow);
       white-space: nowrap;
     }
 
@@ -739,12 +786,12 @@
       width: 100%;
       min-height: 54px;
       height: auto;
-      background: linear-gradient(180deg, #07204e 0%, #03112c 100%);
+      background: var(--ticker-bg);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 6px 24px 7px 24px;
-      border-top: 1px solid rgba(56, 189, 248, 0.28);
+      border-top: 1px solid var(--divider-border);
       border-radius: 0 0 8px 8px;
       overflow: hidden;
     }
@@ -839,6 +886,98 @@
       flex-shrink: 0;
     }
 
+    /* NON-BLOCKING COMPACT WINNER STRIP (Docks above/below scoreboard) */
+    #compact-winner-strip {
+      display: none;
+      position: absolute;
+      bottom: calc(100% + 9px);
+      left: 0;
+      right: 0;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 8px 18px;
+      border-radius: 8px;
+      background: var(--winner-bg);
+      border: 1.5px solid var(--gold);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 0 20px rgba(255, 200, 0, 0.26);
+      backdrop-filter: blur(12px);
+      z-index: 35;
+      animation: compactStripIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    body.pos-top #compact-winner-strip {
+      bottom: auto;
+      top: calc(100% + 9px);
+    }
+
+    @keyframes compactStripIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .compact-winner-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .compact-winner-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: linear-gradient(180deg, #ffe885 0%, #ffc800 100%);
+      color: #090e18;
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .compact-winner-name {
+      font-family: var(--font-display);
+      font-size: clamp(16px, 1.45vw, 20px);
+      font-weight: 900;
+      color: #ffffff;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.9);
+    }
+
+    .compact-winner-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .compact-winner-score {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--gold-light);
+      letter-spacing: 0.4px;
+    }
+
+    .compact-winner-stats {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+
     /* WINNER CELEBRATION & POST-MATCH SUMMARY REPORT */
     #winner-banner {
       display: none;
@@ -846,7 +985,7 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      background: radial-gradient(ellipse at center, rgba(3,24,66,0.98) 0%, rgba(2,12,35,0.99) 100%);
+      background: var(--winner-bg);
       border: 3px solid var(--gold);
       border-radius: 20px;
       padding: 24px 34px;
@@ -1251,6 +1390,35 @@
       .winner-stat-divider {
         display: none;
       }
+
+      #compact-winner-strip {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 4px;
+        padding: 7px 12px;
+        bottom: calc(100% + 7px);
+      }
+
+      body.pos-top #compact-winner-strip {
+        top: calc(100% + 7px);
+      }
+
+      .compact-winner-left,
+      .compact-winner-right {
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .compact-winner-name {
+        font-size: 15px;
+      }
+
+      .compact-winner-score,
+      .compact-winner-stats {
+        font-size: 11px;
+      }
     }
 
     @media (max-width: 400px) {
@@ -1280,6 +1448,18 @@
 <body>
   <main id="canvas">
     <div id="overlay-wrapper">
+
+      <!-- COMPACT NON-BLOCKING WINNER STRIP (Shown when winnerBannerStyle = 'compact') -->
+      <div id="compact-winner-strip" role="status" aria-live="polite">
+        <div class="compact-winner-left">
+          <span class="compact-winner-kicker">🏆 CHAMPION</span>
+          <span id="compactWinnerName" class="compact-winner-name">PLAYER 1</span>
+        </div>
+        <div class="compact-winner-right">
+          <span id="compactWinnerMeta" class="compact-winner-score">5 - 0 · RACE TO 5</span>
+          <span id="compactWinnerStats" class="compact-winner-stats"></span>
+        </div>
+      </div>
 
       <!-- 1. MAIN TOP SCOREBOARD -->
       <section class="score-bar" aria-label="Platnumz Pool match scoreboard">
@@ -1714,41 +1894,46 @@
       const activeShooter = parseInt(state.activeShooter, 10) || 0;
       const timeoutPlayer = parseInt(state.timeoutPlayer, 10) || 0;
       const isTimeoutActive = timeoutPlayer > 0;
+      const isConcluded = s1 >= race || s2 >= race;
+      const bannerStyle = (state.winnerBannerStyle === "compact" || state.winnerBannerStyle === "off")
+        ? state.winnerBannerStyle
+        : "popup";
+      const hideTopTabs = isConcluded && bannerStyle === "compact";
       const shooterChanged = activeShooter !== lastActiveShooter;
       lastActiveShooter = activeShooter;
       const pz1 = $("playerZone1");
       const pz2 = $("playerZone2");
-      const p1OnTimeout = isTimeoutActive;
-      const p2OnTimeout = isTimeoutActive;
+      const p1OnTimeout = isTimeoutActive && !hideTopTabs;
+      const p2OnTimeout = isTimeoutActive && !hideTopTabs;
       if (pz1) {
-        pz1.classList.toggle("is-shooting", activeShooter === 1 && !p1OnTimeout);
-        pz1.classList.toggle("is-waiting", activeShooter === 2 && !p1OnTimeout);
+        pz1.classList.toggle("is-shooting", activeShooter === 1 && !p1OnTimeout && !hideTopTabs);
+        pz1.classList.toggle("is-waiting", activeShooter === 2 && !p1OnTimeout && !hideTopTabs);
         pz1.classList.toggle("is-timeout", p1OnTimeout);
       }
       if (pz2) {
-        pz2.classList.toggle("is-shooting", activeShooter === 2 && !p2OnTimeout);
-        pz2.classList.toggle("is-waiting", activeShooter === 1 && !p2OnTimeout);
+        pz2.classList.toggle("is-shooting", activeShooter === 2 && !p2OnTimeout && !hideTopTabs);
+        pz2.classList.toggle("is-waiting", activeShooter === 1 && !p2OnTimeout && !hideTopTabs);
         pz2.classList.toggle("is-timeout", p2OnTimeout);
       }
       const badge1 = $("atTableBadge1");
       const badge2 = $("atTableBadge2");
       if (badge1) {
-        badge1.style.display = (activeShooter === 1 && !p1OnTimeout) ? "inline-flex" : "none";
-        if (activeShooter === 1 && !p1OnTimeout && shooterChanged) {
+        badge1.style.display = (activeShooter === 1 && !p1OnTimeout && !hideTopTabs) ? "inline-flex" : "none";
+        if (activeShooter === 1 && !p1OnTimeout && !hideTopTabs && shooterChanged) {
           badge1.classList.remove("is-activating");
           void badge1.offsetWidth;
           badge1.classList.add("is-activating");
-        } else if (activeShooter !== 1 || p1OnTimeout) {
+        } else if (activeShooter !== 1 || p1OnTimeout || hideTopTabs) {
           badge1.classList.remove("is-activating");
         }
       }
       if (badge2) {
-        badge2.style.display = (activeShooter === 2 && !p2OnTimeout) ? "inline-flex" : "none";
-        if (activeShooter === 2 && !p2OnTimeout && shooterChanged) {
+        badge2.style.display = (activeShooter === 2 && !p2OnTimeout && !hideTopTabs) ? "inline-flex" : "none";
+        if (activeShooter === 2 && !p2OnTimeout && !hideTopTabs && shooterChanged) {
           badge2.classList.remove("is-activating");
           void badge2.offsetWidth;
           badge2.classList.add("is-activating");
-        } else if (activeShooter !== 2 || p2OnTimeout) {
+        } else if (activeShooter !== 2 || p2OnTimeout || hideTopTabs) {
           badge2.classList.remove("is-activating");
         }
       }
@@ -1763,20 +1948,22 @@
         toBadge2.style.display = "none";
       }
       if (matchToBanner) {
-        matchToBanner.style.display = isTimeoutActive ? "inline-flex" : "none";
+        matchToBanner.style.display = (isTimeoutActive && !hideTopTabs) ? "inline-flex" : "none";
       }
       updateOverlayTimeoutTimers(state);
 
       // Hill-Hill Badge
       const isHillHill = (s1 === race - 1 && s2 === race - 1);
-      $("hillHillBadge").style.display = (isHillHill && !isTimeoutActive) ? "block" : "none";
+      $("hillHillBadge").style.display = (isHillHill && !isTimeoutActive && !hideTopTabs) ? "block" : "none";
 
-      // Position
-      const pos = state.overlayPosition || "bottom";
-      document.body.className = "pos-" + pos;
+      // Position & Broadcast Theme Preset
+      const pos = state.overlayPosition === "top" ? "top" : "bottom";
+      const allowedThemes = ["royal", "carbon", "emerald", "crimson"];
+      const theme = allowedThemes.indexOf(state.overlayTheme) !== -1 ? state.overlayTheme : "royal";
+      document.body.className = "pos-" + pos + " theme-" + theme;
 
-      // Winner & Post-Match Summary Report
-      if (s1 >= race || s2 >= race) {
+      // Winner & Post-Match Summary Report (Full Popup vs Compact Strip vs Off)
+      if (isConcluded) {
         const isP1Winner = s1 >= race;
         const winner = stripBoldMarkers(isP1Winner ? (state.name1 || "PLAYER 1") : (state.name2 || "PLAYER 2"));
         const totalFrames = s1 + s2;
@@ -1788,10 +1975,15 @@
         const p2Grn = parseInt(state.appleGreen2, 10) || 0;
         const p1BR = (parseInt(state.br1, 10) || 0) + p1Grn;
         const p2BR = (parseInt(state.br2, 10) || 0) + p2Grn;
+        const winScore = isP1Winner ? s1 : s2;
+        const loseScore = isP1Winner ? s2 : s1;
+        const winRate = isP1Winner ? p1WinRate : p2WinRate;
+        const winBR = isP1Winner ? p1BR : p2BR;
+        const winApples = isP1Winner ? p1Red : p2Red;
 
         $("winnerPlayerName").textContent = winner;
-        $("winnerDetails").textContent = `${isP1Winner ? s1 : s2} - ${isP1Winner ? s2 : s1} (Race to ${race}) · ${state.tournament || "CHALLENGE MATCH"}`;
-        
+        $("winnerDetails").textContent = `${winScore} - ${loseScore} (Race to ${race}) · ${state.tournament || "CHALLENGE MATCH"}`;
+
         if ($("winnerScoreStats")) {
           $("winnerScoreStats").textContent = `TOTAL FRAMES PLAYED: ${totalFrames} · MARGIN: +${Math.abs(s1 - s2)}`;
         }
@@ -1807,9 +1999,30 @@
           $("wStatP2BR").textContent = `🍏 ${p2BR}`;
           $("wStatP2Apples").textContent = `🍎 ${p2Red}`;
         }
-        $("winner-banner").style.display = "block";
+
+        if ($("compactWinnerName")) {
+          $("compactWinnerName").textContent = winner;
+        }
+        if ($("compactWinnerMeta")) {
+          $("compactWinnerMeta").textContent = `${winScore} - ${loseScore} · RACE TO ${race}`;
+        }
+        if ($("compactWinnerStats")) {
+          $("compactWinnerStats").textContent = `WIN ${winRate}% · 🍏 ${winBR} · 🍎 ${winApples}`;
+        }
+
+        if (bannerStyle === "off") {
+          $("winner-banner").style.display = "none";
+          if ($("compact-winner-strip")) $("compact-winner-strip").style.display = "none";
+        } else if (bannerStyle === "compact") {
+          $("winner-banner").style.display = "none";
+          if ($("compact-winner-strip")) $("compact-winner-strip").style.display = "flex";
+        } else {
+          $("winner-banner").style.display = "block";
+          if ($("compact-winner-strip")) $("compact-winner-strip").style.display = "none";
+        }
       } else {
         $("winner-banner").style.display = "none";
+        if ($("compact-winner-strip")) $("compact-winner-strip").style.display = "none";
       }
     }
 
@@ -1868,6 +2081,8 @@
         brand: "KRAVO PLATNUMZ OFFICIAL",
         room: room,
         overlayPosition: "bottom",
+        overlayTheme: "royal",
+        winnerBannerStyle: "popup",
         activeShooter: 0,
         timeoutPlayer: 0,
         timeoutStartedAt: 0,
