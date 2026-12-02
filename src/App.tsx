@@ -1261,7 +1261,7 @@ export default function App() {
     const title = `🏆 KRAVO PLATNUMZ OFFICIAL — POST-MATCH REPORT`;
     const divider = `══════════════════════════════════════════`;
     const outcome = isMatchConcluded
-      ? `👑 CHAMPION: ${winClean} ${winnerFlag} (${winnerScore} frames)\n🥈 RUNNER-UP: ${runClean} ${runnerUpFlag} (${runnerUpScore} frames)`
+      ? `👑 MATCH WINNER: ${winClean} ${winnerFlag} (${winnerScore} frames)\n🥈 RUNNER-UP: ${runClean} ${runnerUpFlag} (${runnerUpScore} frames)`
       : `⚔️ CURRENT LEADER: ${state.score1 >= state.score2 ? p1Clean : p2Clean} (${Math.max(state.score1, state.score2)} - ${Math.min(state.score1, state.score2)})`;
 
     const showPotInReport = state.showPot !== false && Boolean((state.pot || '').trim());
@@ -1517,7 +1517,7 @@ Generated on: ${new Date().toLocaleString()}`;
               {isMatchConcluded ? (
                 <div className="space-y-2">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-wider uppercase">
-                    👑 MATCH CHAMPION
+                    👑 MATCH WINNER
                   </div>
                   <div className="flex items-center justify-center gap-2.5">
                     <FlagBadge codeOrFlag={winnerFlag} alt={winner || ''} size="md" />
