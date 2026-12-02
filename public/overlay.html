@@ -9,7 +9,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
   <style>
     :root {
@@ -22,8 +22,8 @@
       --blue-end: #003699;
       --scoreboard-blue: linear-gradient(180deg, #0e3882 0%, #082459 50%, #041639 100%);
       --ticker-blue: linear-gradient(180deg, #07204e 0%, #03112c 100%);
-      --font-family: "Plus Jakarta Sans", Arial, Helvetica, "Segoe UI", sans-serif;
-      --font-display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+      --font-family: "Plus Jakarta Sans", "Segoe UI", Arial, Helvetica, sans-serif;
+      --font-display: "Archivo", "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif;
       --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
@@ -355,31 +355,31 @@
     /* COMPLETE PLAYER NAMES: Full First Name & Surname with Whole/Partial Bold Options */
     .player-name {
       font-family: var(--font-display);
-      font-size: clamp(20px, 1.7vw, 26px);
-      font-weight: 800;
+      font-size: clamp(18px, 1.55vw, 23px);
+      font-weight: 900;
       color: #ffffff;
       text-transform: uppercase;
-      letter-spacing: 0.7px;
+      letter-spacing: 0.65px;
       white-space: nowrap;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92);
       flex: 1;
       min-width: 0;
     }
 
     .player-name.is-normal {
       font-weight: 600;
-      color: rgba(255, 255, 255, 0.92);
+      color: rgba(255, 255, 255, 0.94);
     }
 
     .player-name.is-partial {
       font-weight: 500;
-      color: rgba(255, 255, 255, 0.86);
+      color: rgba(255, 255, 255, 0.88);
     }
 
     .player-name .name-bold-part {
-      font-weight: 800;
+      font-weight: 900;
       color: #ffffff;
-      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.88);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
     }
 
     .player-2-info .player-name {
@@ -414,9 +414,9 @@
       background: linear-gradient(180deg, #ffe885 0%, #ffc800 62%, #e09600 100%);
       color: #090e18;
       font-family: var(--font-display);
-      font-size: 12.5px;
-      font-weight: 800;
-      letter-spacing: 1.2px;
+      font-size: 11.5px;
+      font-weight: 900;
+      letter-spacing: 1.1px;
       text-transform: uppercase;
       white-space: nowrap;
       flex-shrink: 0;
@@ -509,9 +509,9 @@
       background: linear-gradient(180deg, #fdba74 0%, #f97316 55%, #c2410c 100%);
       color: #090e18;
       font-family: var(--font-display);
-      font-size: 12.5px;
-      font-weight: 800;
-      letter-spacing: 1.1px;
+      font-size: 11.5px;
+      font-weight: 900;
+      letter-spacing: 1.05px;
       text-transform: uppercase;
       white-space: nowrap;
       flex-shrink: 0;
@@ -533,12 +533,12 @@
     .timeout-timer-val {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
-      background: rgba(9, 14, 24, 0.85);
+      background: rgba(9, 14, 24, 0.9);
       color: #fed7aa;
       padding: 1px 6px;
       border-radius: 4px;
-      font-size: 10.5px;
-      font-weight: 700;
+      font-size: 11px;
+      font-weight: 800;
       letter-spacing: 0.4px;
     }
 
@@ -555,9 +555,10 @@
       border-radius: 6px;
       border: 1.5px solid rgba(254, 215, 170, 0.9);
       font-family: var(--font-display);
-      font-size: 12.5px;
-      font-weight: 800;
-      letter-spacing: 1.1px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 1.05px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
       text-transform: uppercase;
       white-space: nowrap;
       box-shadow: 0 4px 18px rgba(234, 88, 12, 0.65);
@@ -655,7 +656,7 @@
     /* PLAYER SCORES (High-Contrast White Boxes matching Reference Image) */
     .score-box {
       background: #ffffff;
-      color: #090e18;
+      color: #070b14;
       min-width: 64px;
       height: 42px;
       padding: 0 10px;
@@ -664,11 +665,11 @@
       align-items: center;
       justify-content: center;
       font-family: var(--font-display);
-      font-size: clamp(29px, 2.5vw, 38px);
-      font-weight: 800;
+      font-size: clamp(27px, 2.35vw, 35px);
+      font-weight: 900;
       font-variant-numeric: tabular-nums;
       line-height: 1;
-      box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.15), 0 3px 8px rgba(0, 0, 0, 0.45);
+      box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 3px 8px rgba(0, 0, 0, 0.5);
       flex-shrink: 0;
       transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     }
@@ -701,20 +702,20 @@
       height: 42px;
       border-radius: 5px;
       background: linear-gradient(180deg, var(--blue-start) 0%, var(--blue-mid) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      box-shadow: 0 2px 8px rgba(0, 78, 204, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      box-shadow: 0 2px 8px rgba(0, 78, 204, 0.5);
       white-space: nowrap;
     }
 
     .race-text {
       font-family: var(--font-display);
-      font-size: clamp(16px, 1.48vw, 20px);
-      font-weight: 800;
+      font-size: clamp(15px, 1.38vw, 19px);
+      font-weight: 900;
       font-variant-numeric: tabular-nums;
       color: #ffffff;
-      letter-spacing: 1.4px;
+      letter-spacing: 1.35px;
       text-transform: uppercase;
-      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
     }
 
     /* Hill-Hill Deciding Frame Alert */
@@ -727,9 +728,9 @@
       padding: 1px 9px;
       border-radius: 3px;
       font-family: var(--font-display);
-      font-size: 10.5px;
-      font-weight: 800;
-      letter-spacing: 1.3px;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 1.2px;
       text-transform: uppercase;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
       animation: pulseHill 0.9s infinite alternate;
@@ -790,31 +791,34 @@
     }
 
     .ticker-label {
+      font-family: var(--font-display);
       color: var(--gold);
       font-weight: 900;
-      letter-spacing: 0.9px;
-      font-size: clamp(14px, 1.22vw, 16px);
+      letter-spacing: 0.95px;
+      font-size: clamp(14px, 1.24vw, 16.5px);
       text-transform: uppercase;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
       flex-shrink: 0;
     }
 
     .ticker-val {
+      font-family: var(--font-family);
       color: #ffffff;
-      font-weight: 700;
+      font-weight: 800;
       font-size: clamp(14.5px, 1.28vw, 17px);
-      letter-spacing: 0.5px;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+      letter-spacing: 0.45px;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     .ticker-divider {
-      color: rgba(255, 255, 255, 0.88);
+      color: #ffffff;
       font-family: var(--font-display);
-      font-weight: 800;
+      font-weight: 900;
       font-size: clamp(16px, 1.4vw, 19px);
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
       flex-shrink: 0;
       user-select: none;
       margin: 0 3px;
@@ -828,11 +832,13 @@
       display: inline-flex;
       align-items: center;
       gap: 7px;
+      font-family: var(--font-display);
       color: var(--gold);
       font-weight: 900;
-      letter-spacing: 0.9px;
-      font-size: clamp(14px, 1.22vw, 16px);
+      letter-spacing: 0.95px;
+      font-size: clamp(14px, 1.24vw, 16.5px);
       text-transform: uppercase;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
       flex-shrink: 0;
     }
 
@@ -869,24 +875,26 @@
     }
     .winner-trophy { font-size: 40px; margin-bottom: 4px; filter: drop-shadow(0 4px 10px rgba(255,200,0,0.5)); }
     .winner-title {
-      font-size: 13px;
+      font-family: var(--font-display);
+      font-size: 13.5px;
       color: var(--gold);
-      letter-spacing: 2.5px;
+      letter-spacing: 2.2px;
       font-weight: 900;
       text-transform: uppercase;
     }
     .winner-player-name {
+      font-family: var(--font-display);
       font-size: 34px;
-      font-weight: 1000;
+      font-weight: 900;
       color: #fff;
       margin: 4px 0 2px 0;
-      text-shadow: 0 0 15px rgba(255, 200, 0, 0.5);
-      letter-spacing: 1px;
+      text-shadow: 0 2px 14px rgba(255, 200, 0, 0.5);
+      letter-spacing: 0.8px;
     }
     .winner-subtitle {
       font-size: 13px;
       color: var(--gold-light);
-      font-weight: 700;
+      font-weight: 800;
     }
     .winner-score-pill {
       display: inline-block;
@@ -1132,7 +1140,8 @@
       }
 
       .player-name {
-        font-size: 14px;
+        font-size: 14.5px;
+        font-weight: 900;
         letter-spacing: 0.4px;
         white-space: normal;
         overflow-wrap: anywhere;
