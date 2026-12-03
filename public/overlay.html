@@ -131,7 +131,7 @@
       border-radius: 8px;
       background: var(--bar-bg);
       backdrop-filter: blur(14px);
-      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.92), 0 0 0 1.5px var(--wrapper-ring), 0 0 28px var(--wrapper-glow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 0 1.5px var(--wrapper-ring), 0 0 22px var(--wrapper-glow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -141,7 +141,7 @@
 
     body.pos-top .score-bar {
       border-radius: 8px;
-      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.92), 0 0 0 1.5px var(--wrapper-ring), 0 0 28px var(--wrapper-glow), inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), 0 0 0 1.5px var(--wrapper-ring), 0 0 22px var(--wrapper-glow), inset 0 -1px 0 rgba(255, 255, 255, 0.14);
     }
 
     /* PLAYER 1 SECTION (Left: Flag -> Name -> Stacked Apples -> Score Box, ON TABLE marker on top) */
@@ -852,32 +852,32 @@
        ========================================================== */
     .bottom-ticker-bar {
       position: relative;
-      z-index: 1;
+      z-index: 4;
       align-self: center;
       width: fit-content;
       max-width: 100%;
-      min-height: 48px;
-      height: 48px;
-      margin-top: -1px;
+      min-height: 56px;
+      height: 56px;
+      margin-top: 0;
       background: var(--ticker-bg);
-      backdrop-filter: blur(14px);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 2px 24px 3px 24px;
+      padding: 5px 26px;
       border: 1.5px solid var(--wrapper-ring);
       border-top: 1px solid var(--divider-border);
       border-radius: 0 0 8px 8px;
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.85), 0 0 22px var(--wrapper-glow);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6), 0 0 18px var(--wrapper-glow);
       overflow: hidden;
     }
 
     body.pos-top .bottom-ticker-bar {
       margin-top: 0;
-      margin-bottom: -1px;
+      margin-bottom: 0;
       border: 1.5px solid var(--wrapper-ring);
       border-bottom: 1px solid var(--divider-border);
       border-radius: 8px 8px 0 0;
+      box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.45), 0 0 18px var(--wrapper-glow);
     }
 
     .ticker-content {
@@ -887,7 +887,7 @@
       justify-content: center;
       width: auto;
       max-width: 100%;
-      gap: 1px;
+      gap: 4px;
     }
 
     .ticker-row {
@@ -899,7 +899,7 @@
       max-width: 100%;
       white-space: nowrap;
       gap: 12px;
-      line-height: 1.1;
+      line-height: 1.2;
       min-width: 0;
     }
 
@@ -1310,9 +1310,9 @@
       }
 
       .bottom-ticker-bar {
-        padding: 2px 14px 3px 14px;
-        min-height: 44px;
-        height: 44px;
+        padding: 4px 16px;
+        min-height: 50px;
+        height: 50px;
       }
 
       .ticker-row {
@@ -1506,9 +1506,9 @@
       }
 
       .bottom-ticker-bar {
-        padding: 2px 12px 3px 12px;
-        min-height: 44px;
-        height: 44px;
+        padding: 4px 14px;
+        min-height: 50px;
+        height: 50px;
         border-radius: 0 0 10px 10px;
       }
 
@@ -1517,11 +1517,11 @@
       }
 
       .ticker-content {
-        gap: 1px;
+        gap: 3px;
       }
 
       .ticker-row {
-        line-height: 1.1;
+        line-height: 1.18;
       }
 
       .ticker-label,
