@@ -125,16 +125,16 @@
     .score-bar {
       position: relative;
       width: 100%;
-      min-height: 76px;
-      height: 80px;
+      min-height: 82px;
+      height: 86px;
       border-radius: 8px 8px 0 0;
       background: var(--bar-bg);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 24px;
-      gap: 18px;
+      padding: 0 20px;
+      gap: 16px;
     }
 
     body.pos-top .score-bar {
@@ -142,7 +142,7 @@
       box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.14);
     }
 
-    /* PLAYER 1 SECTION (Left: Flag -> Full Name -> Apples -> Score Box, ON TABLE marker on top) */
+    /* PLAYER 1 SECTION (Left: Flag -> Name/Apples stack -> Score Box, ON TABLE marker on top) */
     .player-zone-1 {
       position: relative;
       flex: 1;
@@ -152,7 +152,7 @@
       align-items: center;
       justify-content: flex-start;
       gap: 14px;
-      padding: 0 10px;
+      padding: 0 8px;
       border-radius: 6px;
       transition: background 0.28s ease, box-shadow 0.28s ease, opacity 0.28s ease;
     }
@@ -169,13 +169,16 @@
 
     .player-1-info {
       display: flex;
-      align-items: center;
-      gap: 10px;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 5px;
+      height: 100%;
       min-width: 0;
       flex: 1;
     }
 
-    /* PLAYER 2 SECTION (Right: Score Box -> Apples -> Full Name -> Flag, ON TABLE marker on top) */
+    /* PLAYER 2 SECTION (Right: Score Box -> Name/Apples stack -> Flag, ON TABLE marker on top) */
     .player-zone-2 {
       position: relative;
       flex: 1;
@@ -185,7 +188,7 @@
       align-items: center;
       justify-content: flex-end;
       gap: 14px;
-      padding: 0 10px;
+      padding: 0 8px;
       border-radius: 6px;
       transition: background 0.28s ease, box-shadow 0.28s ease, opacity 0.28s ease;
     }
@@ -197,11 +200,23 @@
 
     .player-2-info {
       display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 10px;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 5px;
+      height: 100%;
       min-width: 0;
       flex: 1;
+    }
+
+    .player-2-info .player-name {
+      order: 0;
+      text-align: right;
+    }
+
+    .player-2-info .apple-badges-row {
+      order: 1;
+      justify-content: flex-end;
     }
 
     /* ANIMATED WAVING NATIONAL FLAGS (S-Curve Fabric Wave & Flutter) */
@@ -416,11 +431,13 @@
       color: #ffffff;
       text-transform: uppercase;
       letter-spacing: 0.65px;
+      line-height: 1.15;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92);
-      flex: 1;
+      flex: 0 0 auto;
+      width: 100%;
       min-width: 0;
     }
 
@@ -666,8 +683,10 @@
     .apple-badges-row {
       display: inline-flex;
       align-items: center;
-      gap: 13px;
+      gap: 14px;
+      min-height: 24px;
       flex-shrink: 0;
+      max-width: 100%;
     }
 
     .apple-badge {
@@ -690,8 +709,8 @@
     }
 
     .apple-svg {
-      width: 26px;
-      height: 26px;
+      width: 24px;
+      height: 24px;
       display: block;
       flex-shrink: 0;
       filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.88));
@@ -700,7 +719,7 @@
 
     .apple-count {
       font-family: var(--font-mono);
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       color: #ffffff;
@@ -1186,15 +1205,20 @@
 
       .score-bar {
         padding: 0 14px;
-        gap: 12px;
-        height: 68px;
-        min-height: 64px;
+        gap: 10px;
+        height: 74px;
+        min-height: 70px;
       }
 
       .player-zone-1,
       .player-zone-2 {
         gap: 10px;
-        padding: 0 8px;
+        padding: 0 6px;
+      }
+
+      .player-1-info,
+      .player-2-info {
+        gap: 4px;
       }
 
       .flag-box {
@@ -1208,14 +1232,14 @@
 
       .score-box {
         min-width: 56px;
-        height: 46px;
+        height: 48px;
         padding: 0 9px;
         font-size: clamp(24px, 3.0vw, 33px);
       }
 
       .race-capsule {
         padding: 0 16px;
-        height: 46px;
+        height: 48px;
       }
 
       .race-text {
@@ -1224,7 +1248,8 @@
       }
 
       .apple-badges-row {
-        gap: 9px;
+        gap: 10px;
+        min-height: 20px;
       }
 
       .apple-badge {
@@ -1234,12 +1259,12 @@
       }
 
       .apple-svg {
-        width: 21px;
-        height: 21px;
+        width: 20px;
+        height: 20px;
       }
 
       .apple-count {
-        font-size: 16.5px;
+        font-size: 16px;
       }
     }
 
@@ -1343,7 +1368,7 @@
       .player-zone-2 {
         width: 100%;
         height: auto;
-        min-height: 52px;
+        min-height: 56px;
         padding: 8px 10px;
         gap: 9px;
         flex-direction: row;
@@ -1360,12 +1385,12 @@
       .player-2-info {
         order: 1;
         flex: 1;
+        height: auto;
         min-width: 0;
-        flex-direction: row;
-        flex-wrap: wrap;
-        justify-content: flex-start;
-        align-items: center;
-        gap: 4px 8px;
+        flex-direction: column;
+        justify-content: center;
+        align-items: flex-start;
+        gap: 4px;
       }
 
       .player-name {
@@ -1377,7 +1402,8 @@
         text-overflow: clip;
         overflow-wrap: anywhere;
         line-height: 1.15;
-        flex: 1 1 auto;
+        flex: 0 0 auto;
+        width: 100%;
       }
 
       .player-2-info .player-name {
@@ -1387,10 +1413,16 @@
 
       .player-2-info .apple-badges-row {
         order: 1;
+        justify-content: flex-start;
       }
 
       .apple-badges-row {
-        gap: 8px;
+        gap: 10px;
+        min-height: 0;
+      }
+
+      .apple-badges-row.is-empty-row {
+        display: none !important;
       }
 
       .apple-badge {
@@ -2046,6 +2078,19 @@
         $("brBadge2").style.display = "inline-flex";
       } else {
         $("brBadge2").style.display = "none";
+      }
+      const p1HasBadges = r1 > 0 || g1 > 0 || br1 > 0;
+      const p2HasBadges = r2 > 0 || g2 > 0 || br2 > 0;
+      const anyHasBadges = p1HasBadges || p2HasBadges;
+      if ($("appleBadges1")) {
+        $("appleBadges1").style.display = anyHasBadges ? "inline-flex" : "none";
+        $("appleBadges1").style.visibility = p1HasBadges ? "visible" : "hidden";
+        $("appleBadges1").classList.toggle("is-empty-row", !p1HasBadges);
+      }
+      if ($("appleBadges2")) {
+        $("appleBadges2").style.display = anyHasBadges ? "inline-flex" : "none";
+        $("appleBadges2").style.visibility = p2HasBadges ? "visible" : "hidden";
+        $("appleBadges2").classList.toggle("is-empty-row", !p2HasBadges);
       }
 
       // Active Shooter ("ON TABLE") & Match-Wide Timeout Indicators (Applies to Both Players)
