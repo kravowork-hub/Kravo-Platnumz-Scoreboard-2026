@@ -1605,6 +1605,7 @@ Generated on: ${new Date().toLocaleString()}`;
   };
 
   const overlayUrl = `${window.location.origin}/overlay.html?room=${encodeURIComponent(state.room)}`;
+  const streamlabsOverlayUrl = `${overlayUrl}&streamlabs=1`;
   const isDevPreviewOrigin = typeof window !== 'undefined' && window.location.hostname.startsWith('ais-dev-');
 
   // Filter countries
@@ -3448,7 +3449,7 @@ Generated on: ${new Date().toLocaleString()}`;
                   <Tv className="w-4 h-4 text-amber-400" /> Live Broadcast Simulator
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Real-time OBS stream overlay — auto-adjusts cleanly across mobile, tablet, and 1080p screens.
+                  Real-time OBS &amp; Streamlabs Mobile stream overlay — auto-scales cleanly across mobile widgets, tablets, and 1080p screens.
                 </p>
               </div>
 
@@ -3480,6 +3481,16 @@ Generated on: ${new Date().toLocaleString()}`;
                 >
                   <Copy className="w-3.5 h-3.5" /> Copy OBS URL
                 </button>
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(streamlabsOverlayUrl);
+                    showToast('Copied Streamlabs Mobile Custom URL!');
+                  }}
+                  className="flex-1 sm:flex-initial justify-center min-h-[40px] sm:min-h-0 px-3.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-xs font-bold flex items-center gap-1.5 border border-emerald-500/40 transition"
+                  title="Copy Streamlabs Mobile Custom URL (auto-scales inside mobile widget boxes)"
+                >
+                  <Copy className="w-3.5 h-3.5 text-emerald-400" /> Copy Streamlabs URL
+                </button>
                 <a
                   href={overlayUrl}
                   target="_blank"
@@ -3493,7 +3504,7 @@ Generated on: ${new Date().toLocaleString()}`;
 
             {isDevPreviewOrigin && (
               <div className="bg-amber-500/10 border border-amber-400/40 rounded-xl px-4 py-3 text-xs text-amber-200 leading-relaxed">
-                <strong className="text-amber-300">OBS Studio Note:</strong> The <span className="font-mono">ais-dev</span> preview URL is private to this workspace. Click <strong className="text-white">Download OBS File</strong> above and add the downloaded <span className="font-mono">overlay.html</span> in OBS using <strong className="text-white">Local file</strong> (already locked to channel <span className="font-mono text-amber-300">{state.room}</span>), or copy the URL from the shared/deployed app.
+                <strong className="text-amber-300">OBS Studio &amp; Streamlabs Mobile Note:</strong> The <span className="font-mono">ais-dev</span> preview URL is private to this workspace. For OBS Local File click <strong className="text-white">Download OBS File</strong>; for <strong className="text-emerald-300">Streamlabs Mobile</strong> (Editor &rarr; Add Layer &rarr; Custom URL), copy the Streamlabs URL from the public/shared app URL.
               </div>
             )}
 
@@ -3599,12 +3610,12 @@ Generated on: ${new Date().toLocaleString()}`;
                 </div>
               )}
 
-              {/* OBS Browser Source Card */}
+              {/* OBS & Streamlabs Mobile Browser Source Card */}
               <div className="bg-gradient-to-br from-[#0c2044] to-slate-950 border border-blue-500/40 rounded-xl p-4 sm:p-5 space-y-3 shadow-lg">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Key className="w-4 h-4 text-amber-400" />
-                    <span className="text-xs font-black uppercase text-amber-300 tracking-wider">OBS Studio Browser Source URL</span>
+                    <span className="text-xs font-black uppercase text-amber-300 tracking-wider">OBS Studio &amp; Streamlabs Mobile URL</span>
                   </div>
                   <span className="text-[10px] bg-blue-500/20 text-blue-300 border border-blue-400/30 px-2 py-0.5 rounded-full font-mono">
                     Isolated Channel
@@ -3612,7 +3623,7 @@ Generated on: ${new Date().toLocaleString()}`;
                 </div>
 
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Paste this URL into OBS Studio as a Browser Source. Only scores saved on channel{' '}
+                  Paste into OBS Studio (<strong className="text-white">Browser Source</strong>) or Streamlabs Mobile (<strong className="text-emerald-300">Editor &rarr; Add Layer &rarr; Custom URL</strong>). Only scores saved on channel{' '}
                   <span className="font-mono text-amber-300">{accountSlug || state.room || 'platnumz-live-match'}</span> appear on this overlay:
                 </p>
 
@@ -3629,6 +3640,16 @@ Generated on: ${new Date().toLocaleString()}`;
                     className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-md transition flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
                   >
                     <Copy className="w-3.5 h-3.5" /> Copy OBS Link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(streamlabsOverlayUrl);
+                      showToast('Copied Streamlabs Mobile Custom URL!');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-md transition flex items-center justify-center gap-1.5 shrink-0 active:scale-95"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> Copy Streamlabs URL
                   </button>
                   <button
                     type="button"

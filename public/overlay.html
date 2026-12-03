@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <script src="paho-mqtt-min.js"></script>
   <script>if (typeof Paho === 'undefined') document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"><\/script>');</script>
   <script>if (typeof Paho === 'undefined') document.write('<script src="https://cdn.jsdelivr.net/npm/paho-mqtt@1.0.4/mqttws31.min.js"><\/script>');</script>
@@ -74,24 +75,33 @@
 
     * { box-sizing: border-box; }
 
-    html, body {
+    :root, html, body {
       width: 100%;
       height: 100%;
       margin: 0;
       padding: 0;
       overflow: hidden;
       background: transparent !important;
+      background-color: transparent !important;
+      color-scheme: normal;
       font-family: var(--font-family);
       color: #ffffff;
       user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none;
+      pointer-events: none;
     }
 
     #canvas {
-      position: relative;
-      width: 100vw;
-      height: 100vh;
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
-      background: transparent;
+      background: transparent !important;
+      background-color: transparent !important;
+      pointer-events: none;
     }
 
     /* WIDE HORIZONTAL BROADCAST OVERLAY WRAPPER */
@@ -130,7 +140,6 @@
       height: 84px;
       border-radius: 8px;
       background: var(--bar-bg);
-      backdrop-filter: blur(14px);
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 0 1.5px var(--wrapper-ring), 0 0 22px var(--wrapper-glow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
       display: flex;
       align-items: center;
@@ -1002,7 +1011,6 @@
       background: var(--winner-bg);
       border: 1.5px solid var(--gold);
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 0 20px rgba(255, 200, 0, 0.26);
-      backdrop-filter: blur(12px);
       z-index: 35;
       animation: compactStripIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
     }
@@ -1616,6 +1624,289 @@
         font-size: 8.5px;
       }
     }
+
+    /* ==========================================================
+       5. STREAMLABS MOBILE & CUSTOM WIDGET AUTO-SCALE MODE
+       Keeps full horizontal broadcast fidelity inside small
+       Streamlabs Mobile Custom URL widget boxes (Android/iOS)
+       ========================================================== */
+    html.streamlabs-fit #overlay-wrapper {
+      bottom: 0;
+      top: auto;
+      transition: none;
+    }
+
+    html.streamlabs-fit body.pos-top #overlay-wrapper {
+      bottom: auto;
+      top: 0;
+    }
+
+    html.streamlabs-fit .score-bar {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      height: 84px;
+      min-height: 82px;
+      padding: 0 18px;
+      gap: 14px;
+      border-radius: 8px;
+    }
+
+    html.streamlabs-fit body.pos-top .score-bar {
+      border-radius: 8px;
+    }
+
+    html.streamlabs-fit .center-capsule-container {
+      order: 0;
+      width: auto;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 0;
+      padding: 0 4px;
+    }
+
+    html.streamlabs-fit .race-capsule {
+      height: 54px;
+      padding: 0 24px;
+    }
+
+    html.streamlabs-fit .race-text {
+      font-size: 20px;
+      letter-spacing: 1.4px;
+    }
+
+    html.streamlabs-fit .hill-hill-badge {
+      position: absolute;
+      bottom: calc(100% + 4px);
+      top: auto;
+      padding: 2px 10px;
+      font-size: 9.5px;
+    }
+
+    html.streamlabs-fit body.pos-top .hill-hill-badge {
+      bottom: auto;
+      top: calc(100% + 4px);
+    }
+
+    html.streamlabs-fit .player-zone-1,
+    html.streamlabs-fit .player-zone-2 {
+      width: auto;
+      flex: 1;
+      height: 100%;
+      min-height: 0;
+      padding: 0 6px;
+      gap: 12px;
+      flex-direction: row;
+    }
+
+    html.streamlabs-fit .player-zone-1 {
+      justify-content: flex-start;
+    }
+
+    html.streamlabs-fit .player-zone-2 {
+      justify-content: flex-end;
+    }
+
+    html.streamlabs-fit .flag-box {
+      order: 0;
+      width: 68px;
+      height: 48px;
+    }
+
+    html.streamlabs-fit .player-1-info,
+    html.streamlabs-fit .player-2-info {
+      order: 0;
+      flex: 1;
+      height: 100%;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    html.streamlabs-fit .player-name {
+      font-size: 21px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      overflow-wrap: normal;
+      flex: 1;
+      width: auto;
+    }
+
+    html.streamlabs-fit .player-2-info .player-name {
+      order: 1;
+      text-align: right;
+    }
+
+    html.streamlabs-fit .player-2-info .apple-badges-row {
+      order: 0;
+      align-items: flex-start;
+    }
+
+    html.streamlabs-fit .apple-badges-row {
+      gap: 3px;
+    }
+
+    html.streamlabs-fit .apple-svg {
+      width: 21px;
+      height: 21px;
+    }
+
+    html.streamlabs-fit .apple-count {
+      font-size: 17px;
+    }
+
+    html.streamlabs-fit .score-box {
+      order: 0;
+      min-width: 76px;
+      height: 56px;
+      padding: 0 14px;
+      font-size: 40px;
+    }
+
+    html.streamlabs-fit .at-table-badge,
+    html.streamlabs-fit .timeout-badge {
+      position: absolute;
+      bottom: 100%;
+      top: auto;
+      order: 0;
+      border-radius: 7px 7px 0 0;
+      border: 1.5px solid rgba(255, 240, 170, 0.9);
+      border-bottom: none;
+      padding: 4px 14px 3px 14px;
+      font-size: 11.5px;
+      letter-spacing: 1.1px;
+    }
+
+    html.streamlabs-fit .player-zone-1 .at-table-badge,
+    html.streamlabs-fit .player-zone-1 .timeout-badge {
+      left: 16px;
+      right: auto;
+    }
+
+    html.streamlabs-fit .player-zone-2 .at-table-badge,
+    html.streamlabs-fit .player-zone-2 .timeout-badge {
+      right: 16px;
+      left: auto;
+    }
+
+    html.streamlabs-fit body.pos-top .at-table-badge,
+    html.streamlabs-fit body.pos-top .timeout-badge {
+      bottom: auto;
+      top: 100%;
+      border-radius: 0 0 7px 7px;
+      border: 1.5px solid rgba(255, 240, 170, 0.9);
+      border-top: none;
+      padding: 3px 14px 4px 14px;
+    }
+
+    html.streamlabs-fit .match-timeout-banner {
+      position: absolute;
+      bottom: 100%;
+      top: auto;
+      margin-bottom: 5px;
+      padding: 4px 14px;
+      font-size: 12px;
+    }
+
+    html.streamlabs-fit body.pos-top .match-timeout-banner {
+      bottom: auto;
+      top: calc(100% + 6px);
+      margin-bottom: 0;
+    }
+
+    html.streamlabs-fit .bottom-ticker-bar {
+      min-height: 56px;
+      height: 56px;
+      padding: 5px 26px;
+      border-radius: 0 0 8px 8px;
+    }
+
+    html.streamlabs-fit body.pos-top .bottom-ticker-bar {
+      border-radius: 8px 8px 0 0;
+    }
+
+    html.streamlabs-fit .ticker-content {
+      gap: 4px;
+    }
+
+    html.streamlabs-fit .ticker-row {
+      gap: 12px;
+      line-height: 1.2;
+    }
+
+    html.streamlabs-fit .ticker-label {
+      font-size: 15px;
+    }
+
+    html.streamlabs-fit .ticker-val {
+      font-size: 16.5px;
+    }
+
+    html.streamlabs-fit .ticker-divider {
+      font-size: 16px;
+    }
+
+    html.streamlabs-fit .brand-group {
+      font-size: 16px;
+    }
+
+    html.streamlabs-fit .kp-logo-icon {
+      width: 21px;
+      height: 17px;
+    }
+
+    html.streamlabs-fit #compact-winner-strip {
+      flex-direction: row;
+      align-items: center;
+      text-align: left;
+      gap: 14px;
+      padding: 8px 18px;
+      bottom: calc(100% + 9px);
+    }
+
+    html.streamlabs-fit body.pos-top #compact-winner-strip {
+      bottom: auto;
+      top: calc(100% + 9px);
+    }
+
+    html.streamlabs-fit .compact-winner-left,
+    html.streamlabs-fit .compact-winner-right {
+      justify-content: flex-start;
+      flex-wrap: nowrap;
+      gap: 10px;
+    }
+
+    html.streamlabs-fit .compact-winner-name {
+      font-size: 19px;
+    }
+
+    html.streamlabs-fit .compact-winner-score,
+    html.streamlabs-fit .compact-winner-stats {
+      font-size: 13px;
+    }
+
+    html.streamlabs-fit #winner-banner {
+      min-width: 520px;
+      width: auto;
+      max-width: 560px;
+      padding: 24px 32px;
+      max-height: none;
+      overflow-y: visible;
+      transform: translate(-50%, -50%) scale(var(--sl-banner-scale, 1));
+    }
+
+    html.streamlabs-fit .winner-stats-grid {
+      flex-direction: row;
+      gap: 16px;
+      padding: 12px 16px;
+    }
+
+    html.streamlabs-fit .winner-stat-divider {
+      display: block;
+    }
   </style>
 </head>
 
@@ -2193,6 +2484,9 @@
       const allowedThemes = ["royal", "carbon", "emerald", "crimson"];
       const theme = allowedThemes.indexOf(state.overlayTheme) !== -1 ? state.overlayTheme : "royal";
       document.body.className = "pos-" + pos + " theme-" + theme;
+      if (typeof fitOverlayToViewport === "function") {
+        fitOverlayToViewport();
+      }
 
       // Winner & Post-Match Summary Report (Full Popup vs Compact Strip vs Off)
       if (isConcluded) {
@@ -2871,6 +3165,59 @@
           handleIncomingState(parsed);
         } catch (err) {}
       }
+    });
+
+    // Streamlabs Mobile & Responsive Custom Widget Auto-Scaler
+    function fitOverlayToViewport() {
+      const root = document.documentElement;
+      const vw = window.innerWidth || root.clientWidth || 1280;
+      const vh = window.innerHeight || root.clientHeight || 720;
+      const isStreamlabsParam =
+        params.get("streamlabs") === "1" ||
+        params.get("mode") === "streamlabs" ||
+        params.get("fit") === "1" ||
+        params.get("layout") === "horizontal";
+      const isHorizontalWidget = vh < 360 || (vw > vh && vw <= 960);
+      const useStreamlabsFit = isStreamlabsParam || isHorizontalWidget;
+
+      root.classList.toggle("streamlabs-fit", useStreamlabsFit);
+      const wrapper = $("overlay-wrapper");
+      if (!wrapper) return;
+
+      if (useStreamlabsFit) {
+        const baseWidth = 1160;
+        const wrapperH = wrapper.offsetHeight || 140;
+        const topHeadroom = 32;
+        const totalNeededH = wrapperH + topHeadroom;
+        const scaleX = Math.max(0.18, (vw - 8) / baseWidth);
+        const scaleY = vh > 40 ? Math.max(0.18, (vh - 4) / totalNeededH) : 1;
+        const scale = Math.min(1, scaleX, scaleY);
+        wrapper.style.width = baseWidth + "px";
+        wrapper.style.maxWidth = "none";
+        wrapper.style.transform = "translateX(-50%) scale(" + scale.toFixed(4) + ")";
+        const isPosTop = document.body && document.body.classList.contains("pos-top");
+        wrapper.style.transformOrigin = isPosTop ? "top center" : "bottom center";
+        const bannerScale = Math.min(
+          1,
+          Math.max(0.25, (vw - 16) / 560),
+          vh > 40 ? Math.max(0.25, (vh - 16) / 360) : 1
+        );
+        root.style.setProperty("--sl-banner-scale", bannerScale.toFixed(4));
+      } else {
+        wrapper.style.width = "";
+        wrapper.style.maxWidth = "";
+        wrapper.style.transform = "";
+        wrapper.style.transformOrigin = "";
+        root.style.removeProperty("--sl-banner-scale");
+      }
+    }
+
+    fitOverlayToViewport();
+    window.addEventListener("resize", fitOverlayToViewport);
+    window.addEventListener("orientationchange", () => setTimeout(fitOverlayToViewport, 80));
+    window.addEventListener("pageshow", () => {
+      fitOverlayToViewport();
+      reconnectAllChannels();
     });
 
     // Boot all real-time channels
