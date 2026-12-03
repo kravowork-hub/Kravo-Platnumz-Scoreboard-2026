@@ -851,13 +851,13 @@
     .bottom-ticker-bar {
       position: relative;
       width: 100%;
-      min-height: 40px;
-      height: auto;
+      min-height: 48px;
+      height: 48px;
       background: var(--ticker-bg);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 5px 22px 6px 22px;
+      padding: 2px 22px 3px 22px;
       border-top: 1px solid var(--divider-border);
       border-radius: 0 0 8px 8px;
       overflow: hidden;
@@ -875,7 +875,7 @@
       align-items: center;
       justify-content: center;
       width: 100%;
-      gap: 2px;
+      gap: 1px;
     }
 
     .ticker-row {
@@ -885,7 +885,7 @@
       width: 100%;
       white-space: nowrap;
       gap: 14px;
-      line-height: 1.2;
+      line-height: 1.1;
       min-width: 0;
     }
 
@@ -903,7 +903,7 @@
       color: var(--gold);
       font-weight: 900;
       letter-spacing: 0.9px;
-      font-size: clamp(11.5px, 1.02vw, 13.5px);
+      font-size: clamp(13px, 1.2vw, 15.5px);
       text-transform: uppercase;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
       flex-shrink: 0;
@@ -911,9 +911,9 @@
 
     .ticker-val {
       font-family: var(--font-family);
-      color: rgba(255, 255, 255, 0.94);
+      color: rgba(255, 255, 255, 0.96);
       font-weight: 700;
-      font-size: clamp(12px, 1.06vw, 14px);
+      font-size: clamp(14px, 1.32vw, 17px);
       letter-spacing: 0.35px;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
       overflow: hidden;
@@ -925,7 +925,7 @@
       color: rgba(255, 255, 255, 0.34);
       font-family: var(--font-display);
       font-weight: 700;
-      font-size: clamp(12px, 1.05vw, 14px);
+      font-size: clamp(13.5px, 1.25vw, 16.5px);
       flex-shrink: 0;
       user-select: none;
       margin: 0 2px;
@@ -943,15 +943,15 @@
       color: var(--gold);
       font-weight: 900;
       letter-spacing: 0.9px;
-      font-size: clamp(11.5px, 1.02vw, 13.5px);
+      font-size: clamp(13.5px, 1.28vw, 16.5px);
       text-transform: uppercase;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
       flex-shrink: 0;
     }
 
     .kp-logo-icon {
-      width: 18px;
-      height: 15px;
+      width: 21px;
+      height: 17px;
       display: inline-block;
       vertical-align: middle;
       filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5));
@@ -1281,8 +1281,9 @@
       }
 
       .bottom-ticker-bar {
-        padding: 6px 12px;
+        padding: 4px 12px;
         min-height: 0;
+        height: auto;
       }
 
       .ticker-row {
@@ -1476,7 +1477,7 @@
       }
 
       .bottom-ticker-bar {
-        padding: 6px 10px;
+        padding: 4px 10px;
         border-radius: 0 0 10px 10px;
       }
 
@@ -1485,24 +1486,28 @@
       }
 
       .ticker-content {
-        gap: 3px;
+        gap: 2px;
+      }
+
+      .ticker-row {
+        line-height: 1.15;
       }
 
       .ticker-label,
       .ticker-val,
       .brand-group {
-        font-size: 11px;
+        font-size: 13px;
         letter-spacing: 0.35px;
       }
 
       .ticker-divider {
-        font-size: 11px;
+        font-size: 13px;
         margin: 0 1px;
       }
 
       .kp-logo-icon {
-        width: 16px;
-        height: 13px;
+        width: 17px;
+        height: 14px;
       }
 
       #winner-banner {
