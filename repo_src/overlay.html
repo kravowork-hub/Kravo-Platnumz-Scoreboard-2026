@@ -236,7 +236,7 @@
       align-items: center;
       justify-content: center;
       position: relative;
-      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.75));
+      filter: none;
     }
 
     .player-zone-1 .flag-box {
@@ -352,7 +352,7 @@
     }
 
     .cloth-shape .flag-cloth-shade {
-      display: block;
+      display: none;
     }
 
     @keyframes fabricWaveTravel {
@@ -439,7 +439,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.92);
+      text-shadow: none;
       flex: 1;
       min-width: 0;
     }
@@ -457,7 +457,7 @@
     .player-name .name-bold-part {
       font-weight: 900;
       color: #ffffff;
-      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+      text-shadow: none;
     }
 
     .player-2-info .player-name {
@@ -467,7 +467,7 @@
     .player-zone-1.is-shooting .player-name,
     .player-zone-2.is-shooting .player-name {
       color: #ffe885;
-      text-shadow: 0 0 12px rgba(255, 200, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.85);
+      text-shadow: none;
     }
 
     .player-zone-1.is-shooting .player-name .name-bold-part,
@@ -851,13 +851,13 @@
     .bottom-ticker-bar {
       position: relative;
       width: 100%;
-      min-height: 48px;
-      height: 48px;
+      min-height: 0;
+      height: auto;
       background: var(--ticker-bg);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 2px 22px 3px 22px;
+      padding: 6px 22px;
       border-top: 1px solid var(--divider-border);
       border-radius: 0 0 8px 8px;
       overflow: hidden;
@@ -875,26 +875,30 @@
       align-items: center;
       justify-content: center;
       width: 100%;
-      gap: 1px;
+      gap: 3px;
     }
 
     .ticker-row {
       display: flex;
       align-items: center;
       justify-content: center;
+      flex-wrap: wrap;
       width: 100%;
-      white-space: nowrap;
-      gap: 14px;
-      line-height: 1.1;
+      white-space: normal;
+      gap: 4px 14px;
+      line-height: 1.22;
       min-width: 0;
     }
 
     .ticker-group {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
       gap: 6px;
       min-width: 0;
-      overflow: hidden;
+      max-width: 100%;
+      overflow: visible;
       flex-shrink: 1;
     }
 
@@ -916,9 +920,11 @@
       font-size: clamp(14px, 1.32vw, 17px);
       letter-spacing: 0.35px;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow: visible;
+      text-overflow: clip;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: center;
     }
 
     .ticker-divider {
@@ -938,7 +944,10 @@
     .brand-group {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
       gap: 6px;
+      max-width: 100%;
       font-family: var(--font-display);
       color: var(--gold);
       font-weight: 900;
@@ -946,7 +955,9 @@
       font-size: clamp(13.5px, 1.28vw, 16.5px);
       text-transform: uppercase;
       text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
-      flex-shrink: 0;
+      flex-shrink: 1;
+      text-align: center;
+      overflow-wrap: anywhere;
     }
 
     .kp-logo-icon {
@@ -1281,7 +1292,7 @@
       }
 
       .bottom-ticker-bar {
-        padding: 4px 12px;
+        padding: 6px 12px;
         min-height: 0;
         height: auto;
       }
@@ -1477,7 +1488,7 @@
       }
 
       .bottom-ticker-bar {
-        padding: 4px 10px;
+        padding: 6px 10px;
         border-radius: 0 0 10px 10px;
       }
 
@@ -1486,11 +1497,11 @@
       }
 
       .ticker-content {
-        gap: 2px;
+        gap: 3px;
       }
 
       .ticker-row {
-        line-height: 1.15;
+        line-height: 1.2;
       }
 
       .ticker-label,
