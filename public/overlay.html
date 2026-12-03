@@ -1235,7 +1235,7 @@
        ========================================================== */
     @media (max-width: 1024px) {
       #overlay-wrapper {
-        width: calc(100% - 24px);
+        width: calc(100% - 16px);
         bottom: 0;
       }
 
@@ -1268,6 +1268,12 @@
 
       .player-name {
         font-size: clamp(13px, 1.8vw, 17px);
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: break-word;
+        word-break: normal;
+        line-height: 1.12;
       }
 
       .score-box {
@@ -1309,8 +1315,8 @@
 
     @media (max-width: 768px) {
       #overlay-wrapper {
-        width: calc(100% - 16px);
-        bottom: env(safe-area-inset-bottom, 0px);
+        width: calc(100% - 12px);
+        bottom: 0;
       }
 
       body.pos-top #overlay-wrapper {
@@ -1352,13 +1358,13 @@
 
     @media (max-width: 600px) {
       #overlay-wrapper {
-        width: calc(100% - 12px);
-        bottom: env(safe-area-inset-bottom, 0px);
+        width: calc(100% - 8px);
+        bottom: 0;
         border-radius: 0;
       }
 
       body.pos-top #overlay-wrapper {
-        top: max(10px, env(safe-area-inset-top, 10px));
+        top: 0;
       }
 
       .score-bar {
@@ -1366,8 +1372,8 @@
         align-items: stretch;
         height: auto;
         min-height: 0;
-        padding: 8px;
-        gap: 6px;
+        padding: 6px 8px;
+        gap: 5px;
         border-radius: 10px;
       }
 
@@ -1386,13 +1392,13 @@
       }
 
       .race-capsule {
-        height: 32px;
-        padding: 0 16px;
+        height: 30px;
+        padding: 0 14px;
       }
 
       .race-text {
-        font-size: 13.5px;
-        letter-spacing: 0.95px;
+        font-size: 13px;
+        letter-spacing: 0.9px;
       }
 
       .hill-hill-badge,
@@ -1408,17 +1414,17 @@
       .player-zone-2 {
         width: 100%;
         height: auto;
-        min-height: 56px;
-        padding: 8px 10px;
-        gap: 9px;
+        min-height: 48px;
+        padding: 6px 8px;
+        gap: 7px;
         flex-direction: row;
         justify-content: flex-start;
       }
 
       .flag-box {
         order: 0;
-        width: 44px;
-        height: 31px;
+        width: 38px;
+        height: 27px;
       }
 
       .player-1-info,
@@ -1430,18 +1436,19 @@
         flex-direction: row;
         justify-content: space-between;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
       }
 
       .player-name {
         font-size: 14.5px;
         font-weight: 900;
-        letter-spacing: 0.4px;
+        letter-spacing: 0.35px;
         white-space: normal;
         overflow: visible;
         text-overflow: clip;
-        overflow-wrap: anywhere;
-        line-height: 1.15;
+        overflow-wrap: break-word;
+        word-break: normal;
+        line-height: 1.12;
         flex: 1;
         width: auto;
         min-width: 0;
@@ -1728,9 +1735,11 @@
     html.streamlabs-fit .player-name {
       font-size: 21px;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      overflow-wrap: normal;
+      overflow: visible;
+      text-overflow: clip;
+      overflow-wrap: break-word;
+      word-break: normal;
+      line-height: 1.12;
       flex: 1;
       width: auto;
     }
@@ -3167,25 +3176,62 @@
       }
     });
 
+    // Ensure full player names always fit cleanly on mobile without "..." truncation
+    function fitMobilePlayerNames() {
+      const root = document.documentElement;
+      const vw = window.innerWidth || root.clientWidth || 1280;
+      const isStreamlabsFit = root.classList.contains("streamlabs-fit");
+      const isMobileOrTablet = vw <= 1024 || isStreamlabsFit;
+      const nameEls = [$("name1"), $("name2")];
+
+      for (let i = 0; i < nameEls.length; i++) {
+        const el = nameEls[i];
+        if (!el) continue;
+
+        if (!isMobileOrTablet) {
+          el.style.fontSize = "";
+          el.style.whiteSpace = "";
+          continue;
+        }
+
+        const baseSize = isStreamlabsFit ? 21 : (vw <= 400 ? 13.5 : (vw <= 600 ? 14.5 : 17));
+        const minSize = isStreamlabsFit ? 14 : (vw <= 400 ? 11 : (vw <= 600 ? 11.5 : 12));
+
+        let size = baseSize;
+        el.style.whiteSpace = "nowrap";
+        el.style.fontSize = size + "px";
+
+        if (el.clientWidth > 20) {
+          while (el.scrollWidth > el.clientWidth + 1 && size > minSize) {
+            size -= 0.5;
+            el.style.fontSize = size + "px";
+          }
+
+          if (el.scrollWidth > el.clientWidth + 1) {
+            el.style.whiteSpace = "normal";
+          }
+        }
+      }
+    }
+
     // Streamlabs Mobile & Responsive Custom Widget Auto-Scaler
     function fitOverlayToViewport() {
       const root = document.documentElement;
       const vw = window.innerWidth || root.clientWidth || 1280;
       const vh = window.innerHeight || root.clientHeight || 720;
-      const isStreamlabsParam =
-        params.get("streamlabs") === "1" ||
-        params.get("mode") === "streamlabs" ||
-        params.get("fit") === "1" ||
-        params.get("layout") === "horizontal";
+      const forceHorizontal = params.get("layout") === "horizontal" || params.get("fit") === "1";
+      const isStreamlabsLandscapeOrStrip =
+        (params.get("streamlabs") === "1" || params.get("mode") === "streamlabs") &&
+        (vw >= vh || vh < 420);
       const isHorizontalWidget = vh < 360 || (vw > vh && vw <= 960);
-      const useStreamlabsFit = isStreamlabsParam || isHorizontalWidget;
+      const useStreamlabsFit = forceHorizontal || isStreamlabsLandscapeOrStrip || isHorizontalWidget;
 
       root.classList.toggle("streamlabs-fit", useStreamlabsFit);
       const wrapper = $("overlay-wrapper");
       if (!wrapper) return;
 
       if (useStreamlabsFit) {
-        const baseWidth = 1160;
+        const baseWidth = 1440;
         const wrapperH = wrapper.offsetHeight || 140;
         const topHeadroom = 32;
         const totalNeededH = wrapperH + topHeadroom;
@@ -3210,9 +3256,14 @@
         wrapper.style.transformOrigin = "";
         root.style.removeProperty("--sl-banner-scale");
       }
+
+      fitMobilePlayerNames();
     }
 
     fitOverlayToViewport();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(fitOverlayToViewport).catch(() => {});
+    }
     window.addEventListener("resize", fitOverlayToViewport);
     window.addEventListener("orientationchange", () => setTimeout(fitOverlayToViewport, 80));
     window.addEventListener("pageshow", () => {
