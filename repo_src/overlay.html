@@ -99,7 +99,7 @@
       position: absolute;
       left: 50%;
       transform: translateX(-50%);
-      bottom: 24px;
+      bottom: 0;
       width: min(1520px, calc(100% - 36px));
       max-width: 1520px;
       margin: 0 auto;
@@ -1228,7 +1228,7 @@
     @media (max-width: 1024px) {
       #overlay-wrapper {
         width: calc(100% - 24px);
-        bottom: 16px;
+        bottom: 0;
       }
 
       body.pos-top #overlay-wrapper {
@@ -1302,7 +1302,7 @@
     @media (max-width: 768px) {
       #overlay-wrapper {
         width: calc(100% - 16px);
-        bottom: max(12px, env(safe-area-inset-bottom, 12px));
+        bottom: env(safe-area-inset-bottom, 0px);
       }
 
       body.pos-top #overlay-wrapper {
@@ -1345,7 +1345,7 @@
     @media (max-width: 600px) {
       #overlay-wrapper {
         width: calc(100% - 12px);
-        bottom: max(10px, env(safe-area-inset-bottom, 10px));
+        bottom: env(safe-area-inset-bottom, 0px);
         border-radius: 0;
       }
 
