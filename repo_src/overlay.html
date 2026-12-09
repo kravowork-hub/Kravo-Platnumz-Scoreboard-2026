@@ -961,6 +961,14 @@
       display: none !important;
     }
 
+    .stage-group {
+      flex-shrink: 0;
+    }
+
+    .stage-val {
+      text-transform: uppercase;
+    }
+
     .brand-group {
       display: inline-flex;
       align-items: center;
@@ -1537,6 +1545,11 @@
 
       .ticker-row {
         line-height: 1.18;
+        gap: 7px;
+      }
+
+      .stage-group {
+        max-width: 44vw;
       }
 
       .ticker-label,
@@ -1846,6 +1859,10 @@
       line-height: 1.2;
     }
 
+    html.streamlabs-fit .stage-group {
+      max-width: none;
+    }
+
     html.streamlabs-fit .ticker-label {
       font-size: 15px;
     }
@@ -2081,6 +2098,13 @@
             <div class="ticker-group">
               <span id="matchType" class="ticker-val ticker-match-val">CHALLENGE MATCH</span>
               <span id="tournament" style="display:none">CHALLENGE MATCH</span>
+            </div>
+
+            <span id="stageDivider" class="ticker-divider is-hidden">|</span>
+
+            <div id="stageGroup" class="ticker-group stage-group is-hidden">
+              <span class="ticker-label">STAGE:</span>
+              <span id="stage" class="ticker-val stage-val"></span>
             </div>
           </div>
 
@@ -2345,6 +2369,22 @@
         : (state.tournament || "CHALLENGE MATCH");
       setText("matchType", matchTypeVal, "CHALLENGE MATCH");
       if ($("tournament")) $("tournament").textContent = matchTypeVal;
+      const rawStage = state.stage;
+      const cleanStage = (rawStage !== undefined && rawStage !== null) ? String(rawStage).trim() : "";
+      const showStage = (state.showStage === true || state.showStage === "true") && cleanStage !== "";
+      const stageGroupEl = $("stageGroup");
+      const stageDividerEl = $("stageDivider");
+      if (stageGroupEl) {
+        stageGroupEl.style.display = showStage ? "inline-flex" : "none";
+        stageGroupEl.classList.toggle("is-hidden", !showStage);
+      }
+      if (stageDividerEl) {
+        stageDividerEl.style.display = showStage ? "inline" : "none";
+        stageDividerEl.classList.toggle("is-hidden", !showStage);
+      }
+      if (showStage) {
+        setText("stage", cleanStage, "");
+      }
       const rawPot = state.pot;
       const hasPotValue = (rawPot === undefined || rawPot === null) ? true : String(rawPot).trim() !== "";
       const showPot = state.showPot !== false && state.showPot !== "false" && hasPotValue;
@@ -2517,7 +2557,8 @@
         const winApples = isP1Winner ? p1Red : p2Red;
 
         $("winnerPlayerName").textContent = winner;
-        $("winnerDetails").textContent = `${winScore} - ${loseScore} (Race to ${race}) · ${state.tournament || "CHALLENGE MATCH"}`;
+        const stageMeta = showStage ? ` · ${cleanStage}` : "";
+        $("winnerDetails").textContent = `${winScore} - ${loseScore} (Race to ${race}) · ${state.tournament || "CHALLENGE MATCH"}${stageMeta}`;
 
         if ($("winnerScoreStats")) {
           $("winnerScoreStats").textContent = `TOTAL FRAMES PLAYED: ${totalFrames} · MARGIN: +${Math.abs(s1 - s2)}`;
@@ -2616,6 +2657,8 @@
         flag2: "🇿🇼",
         matchType: "CHALLENGE MATCH",
         tournament: "CHALLENGE MATCH",
+        stage: "",
+        showStage: false,
         venue: "HARARE, ZIMBABWE",
         pot: "$500",
         showPot: true,

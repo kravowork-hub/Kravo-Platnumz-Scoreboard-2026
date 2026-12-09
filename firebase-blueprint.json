@@ -49,6 +49,8 @@
         "raceTo": { "type": "number" },
         "matchType": { "type": "string", "maxLength": 80 },
         "tournament": { "type": "string", "maxLength": 80 },
+        "stage": { "type": "string", "maxLength": 60 },
+        "showStage": { "type": "boolean" },
         "venue": { "type": "string", "maxLength": 100 },
         "pot": { "type": "string", "maxLength": 40 },
         "showPot": { "type": "boolean" },

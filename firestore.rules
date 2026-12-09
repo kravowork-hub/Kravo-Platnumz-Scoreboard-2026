@@ -73,6 +73,8 @@ service cloud.firestore {
              (!('nameBold1' in data) || data.nameBold1 is bool) &&
              (!('nameBold2' in data) || data.nameBold2 is bool) &&
              (!('showPot' in data) || data.showPot is bool) &&
+             (!('stage' in data) || (data.stage is string && data.stage.size() <= 60)) &&
+             (!('showStage' in data) || data.showStage is bool) &&
              (!('overlayTheme' in data) || (data.overlayTheme is string && data.overlayTheme.size() <= 20)) &&
              (!('winnerBannerStyle' in data) || (data.winnerBannerStyle is string && data.winnerBannerStyle.size() <= 20)) &&
              (!('activeShooter' in data) || (data.activeShooter is number && data.activeShooter >= 0 && data.activeShooter <= 2)) &&

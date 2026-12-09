@@ -87,6 +87,8 @@ export interface ScoreState {
   raceTo: number;
   matchType?: string;
   tournament: string;
+  stage?: string;
+  showStage?: boolean;
   venue: string;
   pot: string;
   showPot?: boolean;
@@ -127,6 +129,8 @@ function createBaselineState(
     raceTo: 5,
     matchType: 'CHALLENGE MATCH',
     tournament: 'CHALLENGE MATCH',
+    stage: '',
+    showStage: false,
     venue: venueName,
     pot: '$500',
     showPot: true,
@@ -1392,6 +1396,8 @@ export default function App() {
       raceTo: 5,
       matchType: 'CHALLENGE MATCH',
       tournament: 'CHALLENGE MATCH',
+      stage: '',
+      showStage: false,
       venue: 'HARARE, ZIMBABWE',
       pot: '$500',
       showPot: true,
@@ -1558,6 +1564,8 @@ export default function App() {
 
     const showPotInReport = state.showPot !== false && Boolean((state.pot || '').trim());
     const potLine = showPotInReport ? `\n💰 PRIZE POT: ${(state.pot || '').trim()}` : '';
+    const showStageInReport = Boolean(state.showStage) && Boolean((state.stage || '').trim());
+    const stageLine = showStageInReport ? `\n🏅 STAGE: ${(state.stage || '').trim()}` : '';
 
     return `${title}
 ${divider}
@@ -1566,7 +1574,7 @@ ${outcome}
 🎱 TOTAL FRAMES PLAYED: ${totalFrames}
 ⚡ MARGIN: ${frameMargin} frame${frameMargin === 1 ? '' : 's'}${potLine}
 📍 VENUE: ${state.venue || 'Harare, Zimbabwe'}
-🏆 EVENT: ${state.tournament || state.matchType || 'Challenge Match'}
+🏆 EVENT: ${state.tournament || state.matchType || 'Challenge Match'}${stageLine}
 ${divider}
 📊 PLAYER PERFORMANCE STATS:
 • ${p1Clean} ${state.flag1}:
@@ -1936,7 +1944,8 @@ Generated on: ${new Date().toLocaleString()}`;
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-400">
-                    {state.tournament || state.matchType || 'Challenge Match'} · {state.venue || 'Harare, Zimbabwe'}
+                    {state.tournament || state.matchType || 'Challenge Match'}
+                    {state.showStage && (state.stage || '').trim() ? ` · ${(state.stage || '').trim()}` : ''} · {state.venue || 'Harare, Zimbabwe'}
                   </p>
                 </div>
               </div>
@@ -3299,6 +3308,104 @@ Generated on: ${new Date().toLocaleString()}`;
                     <option value="top">Top (Header Banner)</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Optional Tournament Stage Control */}
+              <div className="rounded-xl bg-slate-950/60 border border-slate-800/90 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs uppercase font-bold text-slate-300">
+                      Tournament Stage
+                    </label>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-slate-700/80 bg-slate-900 text-slate-400">
+                      Optional
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const latest = latestStateRef.current;
+                      const nextShowStage = !Boolean(latest.showStage);
+                      const nextStage = nextShowStage && !(latest.stage || '').trim()
+                        ? 'QUARTER FINAL'
+                        : (latest.stage || '');
+                      const updated: ScoreState = {
+                        ...latest,
+                        showStage: nextShowStage,
+                        stage: nextStage,
+                        updatedAt: getNextTs(latest.updatedAt)
+                      };
+                      syncState(updated, true);
+                      showToast(nextShowStage ? `Tournament stage shown: ${nextStage}` : 'Tournament stage hidden on overlay');
+                    }}
+                    title={state.showStage ? 'Hide tournament stage from overlay' : 'Show tournament stage on bottom bar of overlay'}
+                    className={`px-2.5 py-1 sm:px-2.5 sm:py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      state.showStage
+                        ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-red-950/60 hover:text-red-300 hover:border-red-700/50'
+                        : 'bg-amber-400 text-slate-950 border-amber-300 hover:bg-amber-300 font-black'
+                    }`}
+                  >
+                    {state.showStage ? 'Hide Stage' : 'Show Stage'}
+                  </button>
+                </div>
+
+                {!state.showStage ? (
+                  <div className="w-full min-h-[42px] sm:min-h-[36px] bg-slate-950/70 border border-dashed border-slate-700/80 rounded-lg px-3 py-2 text-slate-400 text-xs font-medium flex items-center justify-between gap-2">
+                    <span>
+                      {(state.stage || '').trim()
+                        ? `Stage hidden (${(state.stage || '').trim()}) — click Show Stage to display on overlay`
+                        : 'Tournament stage hidden on overlay — optional for knockout / round-robin events'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <input
+                      className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white text-base sm:text-sm font-medium uppercase outline-none focus:border-amber-400 transition"
+                      value={state.stage || ''}
+                      maxLength={60}
+                      onChange={(e) => {
+                        const prev = latestStateRef.current;
+                        const updated: ScoreState = {
+                          ...prev,
+                          stage: e.target.value,
+                          updatedAt: getNextTs(prev.updatedAt)
+                        };
+                        syncState(updated, false);
+                      }}
+                      onBlur={() => flushSync(false)}
+                      placeholder="e.g. QUARTER FINAL, SEMI FINAL, FINAL, LAST 16"
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {['GROUP STAGE', 'LAST 32', 'LAST 16', 'QUARTER FINAL', 'SEMI FINAL', 'FINAL'].map((presetStage) => {
+                        const isActive = (state.stage || '').trim().toUpperCase() === presetStage;
+                        return (
+                          <button
+                            key={presetStage}
+                            type="button"
+                            onClick={() => {
+                              const prev = latestStateRef.current;
+                              const updated: ScoreState = {
+                                ...prev,
+                                stage: presetStage,
+                                showStage: true,
+                                updatedAt: getNextTs(prev.updatedAt)
+                              };
+                              syncState(updated, true);
+                              showToast(`Stage set to ${presetStage}`);
+                            }}
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide border transition cursor-pointer ${
+                              isActive
+                                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm font-black'
+                                : 'bg-slate-900 text-slate-300 border-slate-700/80 hover:bg-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {presetStage}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Overlay Theme Presets & Winner Banner Display */}

@@ -320,6 +320,8 @@ export function buildDefaultRoomState(room: string, overrides?: Partial<{ brand:
     flag2: '🇿🇼',
     matchType: 'CHALLENGE MATCH',
     tournament: 'CHALLENGE MATCH',
+    stage: '',
+    showStage: false,
     venue: overrides?.venue || 'HARARE, ZIMBABWE',
     pot: '$500',
     showPot: true,

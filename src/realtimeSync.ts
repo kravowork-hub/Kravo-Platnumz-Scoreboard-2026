@@ -711,6 +711,8 @@ export class RealtimeSyncEngine {
       raceTo: clampInt(state.raceTo, 1, 999, 5),
       matchType: trimStr(state.matchType || state.tournament || 'CHALLENGE MATCH', 80),
       tournament: trimStr(state.tournament || state.matchType || 'CHALLENGE MATCH', 80),
+      stage: trimStr(state.stage || '', 60),
+      showStage: Boolean(state.showStage),
       venue: trimStr(state.venue || '', 100),
       pot: trimStr(state.pot ?? '', 40),
       showPot: state.showPot !== false,
