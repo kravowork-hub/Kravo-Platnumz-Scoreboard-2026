@@ -85,6 +85,7 @@ export interface ScoreState {
   appleRed2?: number;
   appleGreen2?: number;
   raceTo: number;
+  matchFormat?: 'race' | 'bestOf' | 'frames';
   matchType?: string;
   tournament: string;
   stage?: string;
@@ -127,6 +128,7 @@ function createBaselineState(
     appleRed2: 0,
     appleGreen2: 0,
     raceTo: 5,
+    matchFormat: 'race',
     matchType: 'CHALLENGE MATCH',
     tournament: 'CHALLENGE MATCH',
     stage: '',
@@ -1394,6 +1396,7 @@ export default function App() {
       appleRed2: 0,
       appleGreen2: 0,
       raceTo: 5,
+      matchFormat: 'race',
       matchType: 'CHALLENGE MATCH',
       tournament: 'CHALLENGE MATCH',
       stage: '',
@@ -1517,11 +1520,31 @@ export default function App() {
       });
   };
 
-  const isHillHill = state.score1 === state.raceTo - 1 && state.score2 === state.raceTo - 1;
+  const matchFormat: 'race' | 'bestOf' | 'frames' =
+    state.matchFormat === 'bestOf' || state.matchFormat === 'frames'
+      ? state.matchFormat
+      : 'race';
   const totalFrames = (state.score1 || 0) + (state.score2 || 0);
   const raceTarget = Math.max(1, state.raceTo || 5);
-  const isMatchConcluded = (state.score1 >= raceTarget || state.score2 >= raceTarget);
-  const winnerIndex: 1 | 2 | null = state.score1 >= raceTarget ? 1 : (state.score2 >= raceTarget ? 2 : null);
+  const winThreshold = matchFormat === 'bestOf' ? Math.floor(raceTarget / 2) + 1 : raceTarget;
+  const formatLabel =
+    matchFormat === 'bestOf'
+      ? `Best of ${raceTarget}`
+      : matchFormat === 'frames'
+        ? `${raceTarget} Frame${raceTarget === 1 ? '' : 's'}`
+        : `Race to ${raceTarget}`;
+  const isHillHill = matchFormat === 'frames'
+    ? totalFrames === raceTarget - 1 && state.score1 === state.score2
+    : state.score1 === winThreshold - 1 && state.score2 === winThreshold - 1;
+  const isMatchConcluded = matchFormat === 'frames'
+    ? totalFrames >= raceTarget
+    : state.score1 >= winThreshold || state.score2 >= winThreshold;
+  const isDraw = matchFormat === 'frames' && isMatchConcluded && state.score1 === state.score2;
+  const winnerIndex: 1 | 2 | null = isMatchConcluded && !isDraw
+    ? (matchFormat === 'frames'
+        ? (state.score1 > state.score2 ? 1 : 2)
+        : (state.score1 >= winThreshold ? 1 : 2))
+    : null;
   const winner = winnerIndex === 1 ? state.name1 : (winnerIndex === 2 ? state.name2 : null);
   const runnerUp = winnerIndex === 1 ? state.name2 : (winnerIndex === 2 ? state.name1 : null);
   const winnerFlag = winnerIndex === 1 ? state.flag1 : (winnerIndex === 2 ? state.flag2 : '');
@@ -1559,8 +1582,10 @@ export default function App() {
     const title = `🏆 KRAVO PLATNUMZ OFFICIAL — POST-MATCH REPORT`;
     const divider = `══════════════════════════════════════════`;
     const outcome = isMatchConcluded
-      ? `👑 MATCH WINNER: ${winClean} ${winnerFlag} (${winnerScore} frames)\n🥈 RUNNER-UP: ${runClean} ${runnerUpFlag} (${runnerUpScore} frames)`
-      : `⚔️ CURRENT LEADER: ${state.score1 >= state.score2 ? p1Clean : p2Clean} (${Math.max(state.score1, state.score2)} - ${Math.min(state.score1, state.score2)})`;
+      ? (isDraw
+          ? `🤝 MATCH DRAWN: ${p1Clean} ${state.flag1} (${state.score1}) - (${state.score2}) ${p2Clean} ${state.flag2}`
+          : `👑 MATCH WINNER: ${winClean} ${winnerFlag} (${winnerScore} frames)\n🥈 RUNNER-UP: ${runClean} ${runnerUpFlag} (${runnerUpScore} frames)`)
+      : `⚔️ CURRENT LEADER: ${state.score1 === state.score2 ? 'Match Tied' : (state.score1 > state.score2 ? p1Clean : p2Clean)} (${Math.max(state.score1, state.score2)} - ${Math.min(state.score1, state.score2)})`;
 
     const showPotInReport = state.showPot !== false && Boolean((state.pot || '').trim());
     const potLine = showPotInReport ? `\n💰 PRIZE POT: ${(state.pot || '').trim()}` : '';
@@ -1570,7 +1595,7 @@ export default function App() {
     return `${title}
 ${divider}
 ${outcome}
-🎯 FINAL SCORE: ${state.score1} - ${state.score2} (Race to ${raceTarget})
+🎯 FINAL SCORE: ${state.score1} - ${state.score2} (${formatLabel})
 🎱 TOTAL FRAMES PLAYED: ${totalFrames}
 ⚡ MARGIN: ${frameMargin} frame${frameMargin === 1 ? '' : 's'}${potLine}
 📍 VENUE: ${state.venue || 'Harare, Zimbabwe'}
@@ -1965,20 +1990,34 @@ Generated on: ${new Date().toLocaleString()}`;
               <div className="absolute -top-10 -right-10 w-32 h-32 bg-amber-400/10 rounded-full blur-2xl pointer-events-none" />
               
               {isMatchConcluded ? (
-                <div className="space-y-2">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-wider uppercase">
-                    👑 MATCH WINNER
-                  </div>
-                  <div className="flex items-center justify-center gap-2.5">
-                    <FlagBadge codeOrFlag={winnerFlag} alt={winner || ''} size="md" />
+                isDraw ? (
+                  <div className="space-y-2">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-wider uppercase">
+                      🤝 MATCH DRAWN
+                    </div>
                     <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-wide uppercase">
-                      {stripNameBoldMarkers(winner || '')}
+                      {state.score1} - {state.score2} DRAW
                     </h2>
+                    <div className="text-xs text-slate-300 font-medium">
+                      Level after <strong className="text-amber-300 tabular-nums">{totalFrames}</strong> frames played
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-300 font-medium">
-                    Defeated <strong className="text-white">{stripNameBoldMarkers(runnerUp || '')}</strong> by <strong className="text-amber-300 tabular-nums">+{frameMargin} frame{frameMargin === 1 ? '' : 's'}</strong>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-wider uppercase">
+                      👑 MATCH WINNER
+                    </div>
+                    <div className="flex items-center justify-center gap-2.5">
+                      <FlagBadge codeOrFlag={winnerFlag} alt={winner || ''} size="md" />
+                      <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-wide uppercase">
+                        {stripNameBoldMarkers(winner || '')}
+                      </h2>
+                    </div>
+                    <div className="text-xs text-slate-300 font-medium">
+                      Defeated <strong className="text-white">{stripNameBoldMarkers(runnerUp || '')}</strong> by <strong className="text-amber-300 tabular-nums">+{frameMargin} frame{frameMargin === 1 ? '' : 's'}</strong>
+                    </div>
                   </div>
-                </div>
+                )
               ) : (
                 <div className="space-y-1">
                   <div className="text-xs text-slate-400 font-bold uppercase tracking-wider">LIVE MATCH STANDINGS</div>
@@ -1988,7 +2027,7 @@ Generated on: ${new Date().toLocaleString()}`;
                 </div>
               )}
 
-              {/* Large Score Capsule & Race */}
+              {/* Large Score Capsule & Format */}
               <div className="mt-3.5 inline-flex items-center gap-3 sm:gap-4 bg-slate-950/80 border border-slate-700/70 rounded-2xl px-5 py-2.5 shadow-inner">
                 <div className="text-center">
                   <span className="text-[10px] text-slate-400 font-bold block truncate max-w-[100px]">{stripNameBoldMarkers(state.name1)}</span>
@@ -1996,7 +2035,7 @@ Generated on: ${new Date().toLocaleString()}`;
                 </div>
                 <div className="text-center px-1">
                   <span className="font-display text-xs font-extrabold text-amber-400 block tracking-widest uppercase">VS</span>
-                  <span className="font-display text-xs text-slate-200 font-extrabold uppercase tracking-wider tabular-nums">Race to {raceTarget}</span>
+                  <span className="font-display text-xs text-slate-200 font-extrabold uppercase tracking-wider tabular-nums">{formatLabel}</span>
                 </div>
                 <div className="text-center">
                   <span className="text-[10px] text-slate-400 font-bold block truncate max-w-[100px]">{stripNameBoldMarkers(state.name2)}</span>
@@ -2395,8 +2434,8 @@ Generated on: ${new Date().toLocaleString()}`;
           </div>
         )}
 
-        {/* WINNER ALERT & POST-MATCH REPORT CALLOUT */}
-        {winner && (
+        {/* WINNER / DRAW ALERT & POST-MATCH REPORT CALLOUT */}
+        {isMatchConcluded && (
           <div className="bg-gradient-to-r from-amber-500/20 via-amber-500/30 to-amber-500/20 border-2 border-amber-400 rounded-2xl p-3 sm:p-3.5 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3 animate-in fade-in">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-400 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-amber-500/30 shrink-0">
@@ -2412,7 +2451,9 @@ Generated on: ${new Date().toLocaleString()}`;
                   </span>
                 </div>
                 <div className="text-base sm:text-lg font-black text-white">
-                  {stripNameBoldMarkers(winner)} WINS THE MATCH!
+                  {isDraw
+                    ? `MATCH DRAWN (${state.score1} - ${state.score2})`
+                    : `${stripNameBoldMarkers(winner || '')} WINS THE MATCH!`}
                 </div>
               </div>
             </div>
@@ -3260,21 +3301,53 @@ Generated on: ${new Date().toLocaleString()}`;
                 </div>
 
                 <div>
-                  <label className="text-xs uppercase font-bold text-slate-300 block mb-1">Race To (Frames)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="99"
-                    className="w-full min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-3 py-2 text-white font-mono tabular-nums font-bold text-base sm:text-sm outline-none focus:border-amber-400 transition"
-                    value={state.raceTo}
-                    onChange={(e) => {
-                      const prev = latestStateRef.current;
-                      const val = Math.max(1, parseInt(e.target.value, 10) || 1);
-                      const updated = { ...prev, raceTo: val, updatedAt: getNextTs(prev.updatedAt) };
-                      syncState(updated, false);
-                    }}
-                    onBlur={() => flushSync(false)}
-                  />
+                  <label className="text-xs uppercase font-bold text-slate-300 block mb-1">
+                    {matchFormat === 'bestOf'
+                      ? 'Best Of (Frames)'
+                      : matchFormat === 'frames'
+                        ? 'Frames To Play'
+                        : 'Race To (Frames)'}
+                  </label>
+                  <div className="flex gap-2">
+                    <select
+                      aria-label="Match format"
+                      className="min-w-0 flex-1 min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-2.5 py-2 text-white text-sm sm:text-xs font-semibold outline-none focus:border-amber-400 cursor-pointer transition"
+                      value={matchFormat}
+                      onChange={(e) => {
+                        const prev = latestStateRef.current;
+                        const nextFormat = (e.target.value === 'bestOf' || e.target.value === 'frames') ? e.target.value : 'race';
+                        const updated: ScoreState = { ...prev, matchFormat: nextFormat, updatedAt: getNextTs(prev.updatedAt) };
+                        syncState(updated, true);
+                        const label = nextFormat === 'bestOf' ? 'Best of' : nextFormat === 'frames' ? 'Frames to play' : 'Race to';
+                        showToast(`Match format: ${label} ${prev.raceTo || 5}`);
+                      }}
+                    >
+                      <option value="race">Race to</option>
+                      <option value="bestOf">Best of</option>
+                      <option value="frames">Frames to play</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="1"
+                      max="999"
+                      className="w-20 shrink-0 min-h-[44px] sm:min-h-0 bg-slate-950 border border-slate-700/80 rounded-lg px-2.5 py-2 text-white font-mono tabular-nums font-bold text-base sm:text-sm outline-none focus:border-amber-400 transition"
+                      value={state.raceTo}
+                      onChange={(e) => {
+                        const prev = latestStateRef.current;
+                        const val = Math.max(1, Math.min(999, parseInt(e.target.value, 10) || 1));
+                        const updated = { ...prev, raceTo: val, updatedAt: getNextTs(prev.updatedAt) };
+                        syncState(updated, false);
+                      }}
+                      onBlur={() => flushSync(false)}
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    {matchFormat === 'bestOf'
+                      ? `First to ${winThreshold} frame${winThreshold === 1 ? '' : 's'} wins`
+                      : matchFormat === 'frames'
+                        ? `Ends after ${raceTarget} total frame${raceTarget === 1 ? '' : 's'} (draw possible)`
+                        : `First to ${raceTarget} frame${raceTarget === 1 ? '' : 's'} wins`}
+                  </p>
                 </div>
 
                 <div>

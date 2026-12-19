@@ -47,6 +47,7 @@
         "appleRed2": { "type": "number" },
         "appleGreen2": { "type": "number" },
         "raceTo": { "type": "number" },
+        "matchFormat": { "type": "string", "maxLength": 16, "enum": ["race", "bestOf", "frames"] },
         "matchType": { "type": "string", "maxLength": 80 },
         "tournament": { "type": "string", "maxLength": 80 },
         "stage": { "type": "string", "maxLength": 60 },

@@ -709,6 +709,7 @@ export class RealtimeSyncEngine {
       appleRed2: clampInt(state.appleRed2, 0, 999, 0),
       appleGreen2: clampInt(state.appleGreen2, 0, 999, 0),
       raceTo: clampInt(state.raceTo, 1, 999, 5),
+      matchFormat: (state.matchFormat === 'bestOf' || state.matchFormat === 'frames') ? state.matchFormat : 'race',
       matchType: trimStr(state.matchType || state.tournament || 'CHALLENGE MATCH', 80),
       tournament: trimStr(state.tournament || state.matchType || 'CHALLENGE MATCH', 80),
       stage: trimStr(state.stage || '', 60),

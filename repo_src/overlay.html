@@ -1947,7 +1947,7 @@
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
             </svg>
-            <span>MATCH WINNER</span>
+            <span id="compactWinnerKicker">MATCH WINNER</span>
           </span>
           <span id="compactWinnerName" class="compact-winner-name">PLAYER 1</span>
         </div>
@@ -2150,7 +2150,7 @@
           <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" fill="rgba(255,200,0,0.22)" stroke="#ffe885" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
-      <div class="winner-title">MATCH CONCLUDED · POST-MATCH REPORT</div>
+      <div id="winnerTitle" class="winner-title">MATCH CONCLUDED · POST-MATCH REPORT</div>
       <div id="winnerPlayerName" class="winner-player-name">PLAYER 1</div>
       <div id="winnerDetails" class="winner-subtitle">VICTORY REACHED · CHALLENGE MATCH</div>
       <div id="winnerScoreStats" class="winner-score-meta">TOTAL FRAMES PLAYED: 0 · MARGIN: +0</div>
@@ -2351,6 +2351,21 @@
       const s1 = safeScore(state.score1 !== undefined ? state.score1 : 0);
       const s2 = safeScore(state.score2 !== undefined ? state.score2 : 0);
       const race = Math.max(1, Math.min(999, parseInt(state.raceTo, 10) || 5));
+      const matchFormat = (state.matchFormat === "bestOf" || state.matchFormat === "frames")
+        ? state.matchFormat
+        : "race";
+      const winThreshold = matchFormat === "bestOf" ? (Math.floor(race / 2) + 1) : race;
+      const totalFramesPlayed = s1 + s2;
+      const capsuleLabel = matchFormat === "bestOf"
+        ? ("BEST OF " + race)
+        : matchFormat === "frames"
+          ? (race + (race === 1 ? " FRAME" : " FRAMES"))
+          : ("RACE TO " + race);
+      const formatDetailsLabel = matchFormat === "bestOf"
+        ? ("Best of " + race)
+        : matchFormat === "frames"
+          ? (race + (race === 1 ? " Frame" : " Frames"))
+          : ("Race to " + race);
 
       if (s1 !== lastScore1) triggerScoreBump("score1");
       if (s2 !== lastScore2) triggerScoreBump("score2");
@@ -2361,7 +2376,7 @@
       setFormattedName("name2", state.name2, state.nameBold2 !== false, "PLAYER 2");
       setText("score1", s1, "0");
       setText("score2", s2, "0");
-      setText("raceText", "RACE TO " + race, "RACE TO 5");
+      setText("raceText", capsuleLabel, "RACE TO 5");
 
       setText("venue", state.venue, "HARARE, ZIMBABWE");
       const matchTypeVal = (state.matchType !== undefined && state.matchType !== null && state.matchType !== "")
@@ -2466,7 +2481,9 @@
       const activeShooter = parseInt(state.activeShooter, 10) || 0;
       const timeoutPlayer = parseInt(state.timeoutPlayer, 10) || 0;
       const isTimeoutActive = timeoutPlayer > 0;
-      const isConcluded = s1 >= race || s2 >= race;
+      const isConcluded = matchFormat === "frames"
+        ? (totalFramesPlayed >= race)
+        : (s1 >= winThreshold || s2 >= winThreshold);
       const bannerStyle = (state.winnerBannerStyle === "compact" || state.winnerBannerStyle === "off")
         ? state.winnerBannerStyle
         : "popup";
@@ -2525,7 +2542,9 @@
       updateOverlayTimeoutTimers(state);
 
       // Hill-Hill Badge
-      const isHillHill = (s1 === race - 1 && s2 === race - 1);
+      const isHillHill = matchFormat === "frames"
+        ? (totalFramesPlayed === race - 1 && s1 === s2)
+        : (s1 === winThreshold - 1 && s2 === winThreshold - 1);
       $("hillHillBadge").style.display = (isHillHill && !isTimeoutActive && !hideTopTabs) ? "block" : "none";
 
       // Position & Broadcast Theme Preset
@@ -2539,8 +2558,11 @@
 
       // Winner & Post-Match Summary Report (Full Popup vs Compact Strip vs Off)
       if (isConcluded) {
-        const isP1Winner = s1 >= race;
-        const winner = stripBoldMarkers(isP1Winner ? (state.name1 || "PLAYER 1") : (state.name2 || "PLAYER 2"));
+        const isDraw = matchFormat === "frames" && s1 === s2;
+        const isP1Winner = matchFormat === "frames" ? s1 > s2 : s1 >= winThreshold;
+        const winner = isDraw
+          ? "MATCH DRAWN"
+          : stripBoldMarkers(isP1Winner ? (state.name1 || "PLAYER 1") : (state.name2 || "PLAYER 2"));
         const totalFrames = s1 + s2;
         const p1WinRate = totalFrames > 0 ? ((s1 / totalFrames) * 100).toFixed(0) : "0";
         const p2WinRate = totalFrames > 0 ? ((s2 / totalFrames) * 100).toFixed(0) : "0";
@@ -2556,12 +2578,17 @@
         const winBR = isP1Winner ? p1BR : p2BR;
         const winApples = isP1Winner ? p1Red : p2Red;
 
+        if ($("winnerTitle")) {
+          $("winnerTitle").textContent = isDraw ? "MATCH DRAWN · FINAL RESULT" : "MATCH CONCLUDED · POST-MATCH REPORT";
+        }
         $("winnerPlayerName").textContent = winner;
         const stageMeta = showStage ? ` · ${cleanStage}` : "";
-        $("winnerDetails").textContent = `${winScore} - ${loseScore} (Race to ${race}) · ${state.tournament || "CHALLENGE MATCH"}${stageMeta}`;
+        $("winnerDetails").textContent = `${winScore} - ${loseScore} (${formatDetailsLabel}) · ${state.tournament || "CHALLENGE MATCH"}${stageMeta}`;
 
         if ($("winnerScoreStats")) {
-          $("winnerScoreStats").textContent = `TOTAL FRAMES PLAYED: ${totalFrames} · MARGIN: +${Math.abs(s1 - s2)}`;
+          $("winnerScoreStats").textContent = isDraw
+            ? `TOTAL FRAMES PLAYED: ${totalFrames} · LEVEL SCORE`
+            : `TOTAL FRAMES PLAYED: ${totalFrames} · MARGIN: +${Math.abs(s1 - s2)}`;
         }
         if ($("wStatP1Name")) {
           $("wStatP1Name").textContent = stripBoldMarkers(state.name1 || "PLAYER 1");
@@ -2576,11 +2603,14 @@
           $("wStatP2Apples").textContent = String(p2Red);
         }
 
+        if ($("compactWinnerKicker")) {
+          $("compactWinnerKicker").textContent = isDraw ? "MATCH DRAWN" : "MATCH WINNER";
+        }
         if ($("compactWinnerName")) {
-          $("compactWinnerName").textContent = winner;
+          $("compactWinnerName").textContent = isDraw ? `${s1} - ${s2}` : winner;
         }
         if ($("compactWinnerMeta")) {
-          $("compactWinnerMeta").textContent = `${winScore} - ${loseScore} · RACE TO ${race}`;
+          $("compactWinnerMeta").textContent = `${winScore} - ${loseScore} · ${capsuleLabel}`;
         }
         if ($("compactWinnerWinRate")) {
           $("compactWinnerWinRate").textContent = `WIN ${winRate}%`;
@@ -2653,6 +2683,7 @@
         appleRed2: 0,
         appleGreen2: 0,
         raceTo: 5,
+        matchFormat: "race",
         flag1: "🇿🇼",
         flag2: "🇿🇼",
         matchType: "CHALLENGE MATCH",

@@ -32,6 +32,7 @@ export async function handler(event: { httpMethod: string; path: string; body: s
     appleRed2: 0,
     appleGreen2: 0,
     raceTo: 5,
+    matchFormat: 'race',
     flag1: '🇿🇼',
     flag2: '🇿🇼',
     matchType: 'CHALLENGE MATCH',

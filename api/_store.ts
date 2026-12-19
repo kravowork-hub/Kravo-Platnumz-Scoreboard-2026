@@ -316,6 +316,7 @@ export function buildDefaultRoomState(room: string, overrides?: Partial<{ brand:
     appleRed2: 0,
     appleGreen2: 0,
     raceTo: 5,
+    matchFormat: 'race',
     flag1: '🇿🇼',
     flag2: '🇿🇼',
     matchType: 'CHALLENGE MATCH',
